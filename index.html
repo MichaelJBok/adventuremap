@@ -102,7 +102,7 @@
   .modes button.active { background:#BF4F00; border-color:#BF4F00; color:#fff; }
   #app:not(.trail-mode) .trail-only { display:none; }
   #app.trail-mode .usual-map, #app.trail-mode .pin-btn { display:none; }
-  #trailLegend { background:rgba(255,255,255,.92); border-radius:8px; box-shadow:0 0 0 2px rgba(0,0,0,.1); padding:6px 10px; max-width:230px; font-size:13px; color:var(--fg); }
+  #trailLegend { margin-top:16px; }
   #trailLegend p { margin:2px 0; }
   .legend-row { display:flex; gap:8px; align-items:center; min-height:22px; }
   .legend-row svg, .legend-line { flex:none; width:18px; }
@@ -113,7 +113,6 @@
     #app { flex-direction:column-reverse; }
     #side { width:100%; height:45%; border-right:0; border-top:1px solid var(--border); }
     #map { min-height:0; }
-    #trailLegend { margin-bottom:28px; } /* clear of the credits, which take two lines on a phone */
   }
 </style>
 </head>
@@ -181,6 +180,7 @@
     <input type="range" id="baseFade" min="0" max="0.8" step="0.05" style="padding:0;border:0">
     </details>
 
+    <div id="trailLegend" class="trail-only" aria-live="polite"></div>
     <p class="hint trail-only" style="margin-top:12px">Skåneleden mode shows only the trail, your runs with at least 300 m on it, and train and bus stops. Base map choices made here are kept for this mode.</p>
 
     <div class="usual-map">
@@ -252,13 +252,13 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <!-- Change ?v= on every release so browsers load the new scripts together with this page. -->
-<script src="trail.js?v=20261228d"></script>
-<script src="app.js?v=20261228d"></script>
+<script src="trail.js?v=20261228e"></script>
+<script src="app.js?v=20261228e"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="trackfiles.js?v=20261228d"></script>
-<script src="strava.js?v=20261228d"></script>
-<script src="sync.js?v=20261228d"></script>
+<script src="trackfiles.js?v=20261228e"></script>
+<script src="strava.js?v=20261228e"></script>
+<script src="sync.js?v=20261228e"></script>
 </body>
 </html>

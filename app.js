@@ -325,31 +325,18 @@ function runsOnTrail() {
 
 $("trailBtn").onclick = () => setTrailMode(!trailMode);
 
-// What the map shows in this mode, and anything missing, above the scale.
-class TrailLegend {
-  onAdd() {
-    const box = document.createElement("div");
-    box.className = "maplibregl-ctrl";
-    box.id = "trailLegend";
-    box.setAttribute("aria-live", "polite");
-    return box;
-  }
-  onRemove() {}
-}
-map.addControl(new TrailLegend(), "bottom-left");
-
 const stopIcon = (type) => {
   const { color, round, path } = STOP_ICONS[type];
   return `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect width="24" height="24" rx="${round}" fill="${color}"/><path d="${path}" fill="#fff" fill-rule="evenodd"/></svg>`;
 };
 
+// The side menu explains what the map shows in this mode, and says if anything is missing.
 function renderTrailMode() {
   $("app").classList.toggle("trail-mode", trailMode);
   const button = $("trailBtn");
   button.classList.toggle("active", trailMode);
   button.setAttribute("aria-pressed", String(trailMode));
   button.title = trailMode ? "Leave Skåneleden mode" : "Skåneleden mode";
-  $("trailLegend").hidden = !trailMode;
   if (!trailMode) return;
   const trail = trailRoutes()[0];
   const row = (mark, text) => `<div class="legend-row">${mark}<span>${text}</span></div>`;
