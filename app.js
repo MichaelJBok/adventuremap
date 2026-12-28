@@ -57,6 +57,8 @@ const TRAIL_MODE_KEY = "adventuremap.trailMode"; // { returnTo } while Skåneled
 const TRAIL_BASE_KEY = "adventuremap.trailBase"; // the mode's own base map choices, on this device only
 let trailMode = !!readJson(TRAIL_MODE_KEY, null);
 let trailBase = readJson(TRAIL_BASE_KEY, {});
+const TRAIL_HIDDEN_KEY = "adventuremap.trailHidden"; // what's switched off in the mode: trail, runs, station, bus
+let trailHidden = new Set(readJson(TRAIL_HIDDEN_KEY, []));
 let placing = false;
 let draft = null; // { marker, editing } while the form is open
 let popup = null;
@@ -330,7 +332,7 @@ const stopIcon = (type) => {
   return `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect width="24" height="24" rx="${round}" fill="${color}"/><path d="${path}" fill="#fff" fill-rule="evenodd"/></svg>`;
 };
 
-// The side menu explains what the map shows in this mode, and says if anything is missing.
+// The side menu lists what the map shows in this mode, each with a switch, and says if anything is missing.
 function renderTrailMode() {
   $("app").classList.toggle("trail-mode", trailMode);
   const button = $("trailBtn");
@@ -339,26 +341,37 @@ function renderTrailMode() {
   button.title = trailMode ? "Leave Skåneleden mode" : "Skåneleden mode";
   if (!trailMode) return;
   const trail = trailRoutes()[0];
-  const row = (mark, text) => `<div class="legend-row">${mark}<span>${text}</span></div>`;
+  const row = (key, mark, text) => `<label class="legend-row"><input type="checkbox" data-show="${key}"${trailHidden.has(key) ? "" : " checked"}>${mark}<span>${text}</span></label>`;
   const line = (kind) => `<span class="legend-line${kind.plan && !display.solid[kind.name] ? " dashed" : ""}" style="--c:${esc(kindColor(kind))}"></span>`;
   let html = "";
   if (trail) {
     const n = runsOnTrail().size;
-    html += row(line(trail.kind), "Skåneleden") + row(line(TRACK_KINDS[0]), `${n.toLocaleString("en-US")} ${n === 1 ? "run" : "runs"} on it`);
+    html += row("trail", line(trail.kind), "Skåneleden") + row("runs", line(TRACK_KINDS[0]), `${n.toLocaleString("en-US")} ${n === 1 ? "run" : "runs"} on it`);
   } else {
-    html += `<p>${cloud ? (knownTrackIds.size
+    html += `<p role="status">${cloud ? (knownTrackIds.size
       ? "Skåneleden isn't among your tracks. Add its route set with Import file."
       : "Loading your tracks…")
       : "Sign in to see Skåneleden and your runs on it."}</p>`;
   }
   if (stops) {
-    html += row(stopIcon("station"), "Train station")
-      + row(stopIcon("bus"), map.getZoom() < (trail ? 10 : 13) ? "Bus stop (zoom in)" : "Bus stop");
+    html += row("station", stopIcon("station"), "Train stations")
+      + row("bus", stopIcon("bus"), map.getZoom() < (trail ? 10 : 13) ? "Bus stops (zoom in)" : "Bus stops");
   } else {
-    html += `<p>${stopsState === "failed" ? "Train and bus stops couldn't be loaded." : "Loading stops…"}</p>`;
+    html += `<p role="status">${stopsState === "failed" ? "Train and bus stops couldn't be loaded." : "Loading stops…"}</p>`;
   }
-  if ($("trailLegend").innerHTML !== html) $("trailLegend").innerHTML = html;
+  if (html === legendShown) return;
+  legendShown = html;
+  const focused = document.activeElement?.dataset?.show;
+  $("trailLegend").innerHTML = html;
+  if (focused) $("trailLegend").querySelector(`[data-show="${focused}"]`)?.focus();
 }
+let legendShown = "";
+$("trailLegend").onchange = ({ target }) => {
+  if (target.checked) trailHidden.delete(target.dataset.show); else trailHidden.add(target.dataset.show);
+  writeJson(TRAIL_HIDDEN_KEY, [...trailHidden]);
+  popup?.remove(); // it may belong to something now hidden
+  drawTracks();
+};
 map.on("zoomend", () => { if (trailMode) renderTrailMode(); });
 
 function setTrailMode(on, fromHistory = false) {
@@ -409,7 +422,9 @@ let stopsDrawnFor = null; // the tracks the distances were worked out from
 function drawStops() {
   renderTrailMode();
   if (!map.getSource("stops")) return;
-  for (const id of STOP_LAYERS) map.setLayoutProperty(id, "visibility", trailMode ? "visible" : "none");
+  for (const id of STOP_LAYERS) {
+    map.setLayoutProperty(id, "visibility", trailMode && !trailHidden.has(id === "stops-station" ? "station" : "bus") ? "visible" : "none");
+  }
   if (!trailMode || !stops || stopsDrawnFor === tracks) return;
   stopsDrawnFor = tracks;
   const routes = trailRoutes();
@@ -657,7 +672,7 @@ const heatShown = () => trackView === "heat" && !trailMode;
 function drawTracks() {
   drawStops(); // their distance to the trail depends on the tracks
   if (!map.getSource("tracks")) return;
-  const visible = trailMode ? (t) => isTrail(t) || runsOnTrail().has(t.id) : (t) => !hidden.has(t.kind.name);
+  const visible = trailMode ? (t) => (isTrail(t) ? !trailHidden.has("trail") : !trailHidden.has("runs") && runsOnTrail().has(t.id)) : (t) => !hidden.has(t.kind.name);
   const shown = tracks.filter((t) => !t.plan && visible(t));
   map.getSource("plans").setData({
     type: "FeatureCollection",

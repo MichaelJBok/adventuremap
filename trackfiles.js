@@ -124,10 +124,13 @@ function simplifyLine(pts) {
     const [a, b] = [pts[lo], pts[hi]];
     const scale = Math.cos((a[1] * Math.PI) / 180);
     const dx = (b[0] - a[0]) * scale, dy = b[1] - a[1];
-    const size = Math.hypot(dx, dy) || 1e-12;
+    const squared = dx * dx + dy * dy;
     let far = 0, farAt = -1;
     for (let i = lo + 1; i < hi; i++) {
-      const d = (Math.abs((pts[i][0] - a[0]) * scale * dy - (pts[i][1] - a[1]) * dx) / size) * 111320;
+      // To the stretch between a and b, not the endless line through them: on a loop a and b are the same point.
+      const px = (pts[i][0] - a[0]) * scale, py = pts[i][1] - a[1];
+      const f = squared ? Math.max(0, Math.min(1, (px * dx + py * dy) / squared)) : 0;
+      const d = Math.hypot(px - f * dx, py - f * dy) * 111320;
       if (d > far) { far = d; farAt = i; }
     }
     if (far > SIMPLIFY_M) { keep.add(farAt); stack.push([lo, farAt], [farAt, hi]); }

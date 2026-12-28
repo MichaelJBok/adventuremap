@@ -11,8 +11,8 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
 - Mushroom finds are a read-only layer, read from Svampkartan's `users/{uid}/spots` while signed in
 - Mushroom mode (the mushroom button in the side menu) shows Svampkartan full screen inside this app, so one installed app does both
 - Skåneleden mode (the signpost button in the side menu) turns the same map into a planning view for trail runs by public transport: the
-  Skåneleden route set, my runs that are at least partly on it, and train stations and bus stops. It keeps its own base
-  map choices, on that device only; leaving it brings back the map, position, ticked layers and styles as they were
+  Skåneleden route set, my runs that are at least partly on it, and train stations and bus stops. Each can be
+  switched on or off in the side menu. The mode keeps those switches and its own base map choices, on that device only; leaving it brings back the map, position, ticked layers and styles as they were
   - A run counts when it follows the trail for at least 300 m in one go, staying within 30 m of it (strays of up to 60 m are
     forgiven), so just crossing the trail doesn't count. Only tracks of type Run are included, not hikes, walks or rides.
     The rule is in `trail.js`

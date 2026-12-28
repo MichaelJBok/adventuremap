@@ -59,11 +59,13 @@ def simplify(pts):
         a, b = pts[lo], pts[hi]
         scale = math.cos(math.radians(a[1]))
         dx, dy = (b[0] - a[0]) * scale, b[1] - a[1]
-        size = math.hypot(dx, dy) or 1e-12
+        squared = dx * dx + dy * dy
         far, far_i = 0, None
         for i in range(lo + 1, hi):
             px, py = (pts[i][0] - a[0]) * scale, pts[i][1] - a[1]
-            d = abs(px * dy - py * dx) / size * 111320
+            # To the stretch between a and b, not the endless line through them: on a loop a and b are the same point.
+            f = max(0, min(1, (px * dx + py * dy) / squared)) if squared else 0
+            d = math.hypot(px - f * dx, py - f * dy) * 111320
             if d > far:
                 far, far_i = d, i
         if far > SIMPLIFY_M:
