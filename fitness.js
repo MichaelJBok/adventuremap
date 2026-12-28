@@ -174,7 +174,7 @@ function renderStats(sport) {
     : since ? periodsOf("year", lastYear, from).flatMap((y) => periodsOf(period, y)) : periodsOf(period, year);
   const figures = (name) => {
     const list = ofSport(name).filter(isDated), groups = groupBy(list, period);
-    return { sport: name, first: list.map(trackDate).sort()[0], rows: keys.map((key) => ({ key, sum: addUp(groups.get(key) ?? []) })),
+    return { sport: name, byMonth: groupBy(list, "month"), first: list.map(trackDate).sort()[0], rows: keys.map((key) => ({ key, sum: addUp(groups.get(key) ?? []) })),
       shown: addUp(keys.flatMap((k) => groups.get(k) ?? [])) };
   };
   const charted = (paired ? Object.keys(SPORTS) : [sport]).map(figures);
@@ -194,7 +194,7 @@ function renderStats(sport) {
       <div><b>${paired ? "Runs and rides: " + m.name(sport).toLowerCase() : m.name(sport)} by ${period}, ${since ? `since ${SINCE}` : period === "year" ? "all years" : year}</b> ${paired ? "" : `<span class="fit-note">${m.unit(sport)}${sport === "Runs" ? ", faster is higher" : ""}</span>`}</div>
       ${charted.map(shownNote).join("")}
       <div class="chart" id="fitChart"></div>
-      <div class="switches">${paired && period !== "year" ? `<label class="avg-switch"><input type="checkbox" id="fitAverages" data-f="averages"${fitView.averages ? " checked" : ""}> Show average lines</label>` : ""}
+      <div class="switches">${paired && period === "month" ? `<label class="avg-switch"><input type="checkbox" id="fitAverages" data-f="averages"${fitView.averages ? " checked" : ""}> Show average lines</label>` : ""}
         ${paired && weightLog().length ? `<label class="avg-switch"><input type="checkbox" id="fitWeight" data-f="weight"${fitView.weight ? " checked" : ""}> Show weight</label>` : ""}</div>
       ${period === "week" ? `<div class="fit-note">Whole weeks, Monday to Sunday, so the first and last can include days from the neighbouring year.</div>` : ""}
     </div>
@@ -206,7 +206,7 @@ function renderStats(sport) {
     <h2>Personal bests</h2><ul class="bests">${bestsHtml(all, dated, sport)}</ul>
     <h2>What this is based on</h2><ul class="fit-basis">${basisHtml(all, dated, dates, sport)}</ul>`;
 
-  drawPeriodChart(charted, now);
+  drawPeriodChart(charted, now, year);
   const body = $("fitBody");
   body.querySelectorAll("[data-period]").forEach((b) => { b.onclick = () => setFitView({ period: b.dataset.period }); });
   body.querySelectorAll("[data-step]").forEach((b) => { b.onclick = () => { fitYear = String(Number(year) + Number(b.dataset.step)); renderFitness(); }; });
@@ -285,7 +285,7 @@ function basisHtml(all, dated, dates, sport) {
 const sportColor = (sport) => kindColor(TRACK_KINDS.find((k) => k.name === sport));
 
 // `charted` has the figures of each sport to draw, for the same periods: both for the bars, one for pace or speed.
-function drawPeriodChart(charted, now) {
+function drawPeriodChart(charted, now, year) {
   const { period, measure } = fitView, p = PERIODS[period], m = MEASURES[measure];
   const current = p.key(now), { rows } = charted[0], n = rows.length;
   const title = (key) => p.label(key) + (key === current ? ", so far" : "");
@@ -305,22 +305,26 @@ function drawPeriodChart(charted, now) {
       color: sportColor(sport), text: (v) => m.text(v, sport), axis: sport === "Runs" ? minSec : axisNumber, seconds: sport === "Runs", name: `${m.name(sport)} by ${period}` });
     return;
   }
-  // Only whole periods since the sport's first outing, quiet ones included.
+  // Averages are per month in every view: only whole months since the sport's first outing, quiet ones included.
   const text = (v, sport) => m.whole ? number(v, v % 1 ? 1 : 0) : m.text(v, sport); // the sport's name is beside it already
-  const averageOf = ({ sport, first, rows }) => {
-    const done = rows.filter((r) => first && r.key < current && r.key >= p.key(first));
-    return period !== "year" && done.length > 1 ? done.reduce((sum, r) => sum + m.value(r.sum, sport), 0) / done.length : null;
+  const monthly = ({ sport, first, byMonth }, months) => {
+    const done = months.filter((k) => first && k < now.slice(0, 7) && k >= first.slice(0, 7));
+    return done.length > 1 ? m.value(addUp(done.flatMap((k) => byMonth.get(k) ?? [])), sport) / done.length : null;
   };
-  const averages = charted.map(averageOf), lines = fitView.averages;
+  const monthsOf = (y) => periodsOf("month", y);
+  const months = period === "month" ? rows.map((r) => r.key) : period === "week" ? monthsOf(year) : rows.flatMap((r) => monthsOf(r.key));
+  // Lines only by month: against a week's or a year's bars, a month's average would be off the scale.
+  const averages = charted.map((c) => monthly(c, months)), lines = fitView.averages && period === "month";
   const said = charted.flatMap(({ sport }, i) => averages[i] === null ? [] : [`${sport.toLowerCase()} ${text(averages[i], sport)}`]);
   const weighed = new Map(); // the entries of each period
   if (fitView.weight) for (const w of weightLog()) weighed.set(p.key(w.date), [...(weighed.get(p.key(w.date)) ?? []), w.kg]);
   const kilos = rows.map(({ key }) => { const list = weighed.get(key); return list ? list.reduce((sum, kg) => sum + kg, 0) / list.length : null; });
-  const notes = [said.length && `${lines ? "Dashed lines: average" : "Average"} per full ${period}, ${said.join(" · ")}`,
+  const notes = [said.length && `${lines ? "Dashed lines: average" : "Average"} per full month, ${said.join(" · ")}`,
     kilos.some((kg) => kg !== null) ? `Weight: average of the entries in each ${period}` : weighed.size && "No weight entries in this period"];
   drawBars($("fitChart"), { weights: kilos.some((kg) => kg !== null) ? kilos : null, ticks, empty, whole: m.whole, name: `Runs and rides: ${m.name().toLowerCase()} by ${period}`,
     points: rows.map(({ key }, i) => ({ x: (i + 0.5) / n, title: title(key), future: key > current && charted.every((c) => !c.rows[i].sum.n) })),
-    series: charted.map(({ sport, rows }, i) => ({ average: lines ? averages[i] : null, name: sport, color: sportColor(sport), unit: m.unit(sport), values: rows.map((r) => m.value(r.sum, sport)), text: (v) => text(v, sport) })),
+    series: charted.map(({ sport, rows }, i) => ({ average: lines ? averages[i] : null,
+      aside: period === "year" ? rows.map((r) => { const v = monthly(charted[i], monthsOf(r.key)); return v ? `, ${text(v, sport)} a month` : ""; }) : null, name: sport, color: sportColor(sport), unit: m.unit(sport), values: rows.map((r) => m.value(r.sum, sport)), text: (v) => text(v, sport) })),
     note: notes.filter(Boolean).join(". ") });
 }
 
@@ -375,7 +379,7 @@ function drawBars(box, { points, series, weights, ticks, whole, note, empty, nam
   const plotBox = box.querySelector(".plot");
   readChart(plotBox, { points, width, left, right, beside: w + 8, skip: (p) => p.future, show: (i, tip) => {
     plotBox.querySelectorAll("path[data-i]").forEach((b) => { b.style.opacity = i >= 0 && Number(b.dataset.i) !== i ? 0.45 : ""; });
-    if (i >= 0) tip.innerHTML = series.map((s) => `<strong>${swatch(s)}${s.name}: ${s.values[i] ? esc(s.text(s.values[i])) : "none"}</strong>`).join("")
+    if (i >= 0) tip.innerHTML = series.map((s) => `<strong>${swatch(s)}${s.name}: ${s.values[i] ? esc(s.text(s.values[i])) + (s.aside?.[i] ? `<span>${esc(s.aside[i])}</span>` : "") : "none"}</strong>`).join("")
       + (weights && weights[i] !== null ? `<strong>${swatch({ color: WEIGHT_COLOR })}Weight: ${kgText(weights[i])}</strong>` : "") + esc(points[i].title);
   } });
 }
