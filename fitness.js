@@ -6,11 +6,11 @@ const SPORTS = {
   Runs: { one: "run", many: "runs", pace: "Average pace", unit: "min/km", topSpeed: 24, bands: [5, 10, 21.1] },
   Rides: { one: "ride", many: "rides", pace: "Average speed", unit: "km/h", topSpeed: 60, bands: [20, 50, 100] },
 }; // topSpeed, in km/h: a whole outing averaging more than this has a wrong moving time
-const WEIGHT_COLOR = "#257DE0";
+const WEIGHT_COLOR = "#37474F"; // a grey, to stand apart from whatever colours the runs and rides have
 const DAY = 86400000;
 const SINCE = "2020"; // the first year of the longer view
 
-let fitView = { tab: "Runs", period: "month", measure: "distance", range: "365", since: false, averages: true, ...readJson(FITNESS_VIEW_KEY, {}) };
+let fitView = { tab: "Runs", period: "month", measure: "distance", range: "365", since: false, averages: true, weight: true, ...readJson(FITNESS_VIEW_KEY, {}) };
 let fitYear = null; // the year shown by week or month; null for the current one
 let fitTableOpen = false;
 
@@ -194,7 +194,8 @@ function renderStats(sport) {
       <div><b>${paired ? "Runs and rides: " + m.name(sport).toLowerCase() : m.name(sport)} by ${period}, ${since ? `since ${SINCE}` : period === "year" ? "all years" : year}</b> ${paired ? "" : `<span class="fit-note">${m.unit(sport)}${sport === "Runs" ? ", faster is higher" : ""}</span>`}</div>
       ${charted.map(shownNote).join("")}
       <div class="chart" id="fitChart"></div>
-      ${paired && period !== "year" ? `<label class="avg-switch"><input type="checkbox" id="fitAverages" data-f="averages"${fitView.averages ? " checked" : ""}> Show average lines</label>` : ""}
+      <div class="switches">${paired && period !== "year" ? `<label class="avg-switch"><input type="checkbox" id="fitAverages" data-f="averages"${fitView.averages ? " checked" : ""}> Show average lines</label>` : ""}
+        ${paired && weightLog().length ? `<label class="avg-switch"><input type="checkbox" id="fitWeight" data-f="weight"${fitView.weight ? " checked" : ""}> Show weight</label>` : ""}</div>
       ${period === "week" ? `<div class="fit-note">Whole weeks, Monday to Sunday, so the first and last can include days from the neighbouring year.</div>` : ""}
     </div>
     <details id="fitTable"${fitTableOpen ? " open" : ""}><summary>Show ${words.many} as a table</summary>
@@ -211,6 +212,7 @@ function renderStats(sport) {
   body.querySelectorAll("[data-step]").forEach((b) => { b.onclick = () => { fitYear = String(Number(year) + Number(b.dataset.step)); renderFitness(); }; });
   body.querySelectorAll("[data-since]").forEach((b) => { b.onclick = () => setFitView({ since: b.dataset.since === "yes" }); });
   if ($("fitAverages")) $("fitAverages").onchange = () => setFitView({ averages: $("fitAverages").checked });
+  if ($("fitWeight")) $("fitWeight").onchange = () => setFitView({ weight: $("fitWeight").checked });
   $("fitMeasure").onchange = () => setFitView({ measure: $("fitMeasure").value });
   $("fitTable").ontoggle = () => { fitTableOpen = $("fitTable").open; };
   body.querySelectorAll("[data-track]").forEach((b) => { b.onclick = () => {
@@ -311,10 +313,15 @@ function drawPeriodChart(charted, now) {
   };
   const averages = charted.map(averageOf), lines = fitView.averages;
   const said = charted.flatMap(({ sport }, i) => averages[i] === null ? [] : [`${sport.toLowerCase()} ${text(averages[i], sport)}`]);
-  drawBars($("fitChart"), { ticks, empty, whole: m.whole, name: `Runs and rides: ${m.name().toLowerCase()} by ${period}`,
+  const weighed = new Map(); // the entries of each period
+  if (fitView.weight) for (const w of weightLog()) weighed.set(p.key(w.date), [...(weighed.get(p.key(w.date)) ?? []), w.kg]);
+  const kilos = rows.map(({ key }) => { const list = weighed.get(key); return list ? list.reduce((sum, kg) => sum + kg, 0) / list.length : null; });
+  const notes = [said.length && `${lines ? "Dashed lines: average" : "Average"} per full ${period}, ${said.join(" · ")}`,
+    kilos.some((kg) => kg !== null) ? `Weight: average of the entries in each ${period}` : weighed.size && "No weight entries in this period"];
+  drawBars($("fitChart"), { weights: kilos.some((kg) => kg !== null) ? kilos : null, ticks, empty, whole: m.whole, name: `Runs and rides: ${m.name().toLowerCase()} by ${period}`,
     points: rows.map(({ key }, i) => ({ x: (i + 0.5) / n, title: title(key), future: key > current && charted.every((c) => !c.rows[i].sum.n) })),
     series: charted.map(({ sport, rows }, i) => ({ average: lines ? averages[i] : null, name: sport, color: sportColor(sport), unit: m.unit(sport), values: rows.map((r) => m.value(r.sum, sport)), text: (v) => text(v, sport) })),
-    note: said.length ? `${lines ? "Dashed lines: average" : "Average"} per full ${period}, ${said.join(" · ")}` : "" });
+    note: notes.filter(Boolean).join(". ") });
 }
 
 const axisNumber = (v) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -328,12 +335,13 @@ function axisStep(span, { seconds }) {
 }
 
 // Two series as pairs of bars, each with its own axis from zero: the first on the left, the second on the right. Both axes
-// have four steps, so they share the gridlines.
+// have four steps, so they share the gridlines. `weights`, if given, is a line in a band of its own along the top.
 const BAR_STEPS = 4;
-function drawBars(box, { points, series, ticks, whole, note, empty, name }) {
+function drawBars(box, { points, series, weights, ticks, whole, note, empty, name }) {
   if (!series.some((s) => s.values.some((v) => v > 0))) { box.innerHTML = `<p class="fit-note">${empty}</p>`; return; }
-  const width = Math.max(260, box.clientWidth), height = width < 500 ? 200 : 260;
-  const left = 40, right = 40, top = 8, bottom = 22, plot = width - left - right, base = height - bottom;
+  const band = weights ? 84 : 0; // height kept for the weights
+  const width = Math.max(260, box.clientWidth), height = (width < 500 ? 200 : 260) + band;
+  const left = 40, right = 40, top = 8 + band, bottom = 22, plot = width - left - right, base = height - bottom;
   const X = (x) => left + x * plot;
   const steps = series.map(({ values }) => {
     const rough = Math.max(...values) / BAR_STEPS || 1, power = 10 ** Math.floor(Math.log10(rough));
@@ -347,6 +355,7 @@ function drawBars(box, { points, series, ticks, whole, note, empty, name }) {
       + steps.map((step, s) => `<text x="${s ? width - right + 6 : left - 6}" y="${y + 4}" text-anchor="${s ? "start" : "end"}">${axisNumber(Number((i * step).toFixed(6)))}</text>`).join("");
   }
   svg += tickText(ticks, X, plot, height);
+  if (weights) svg += weightLine(weights.map((kg, i) => ({ x: X(points[i].x), kg })).filter((w) => w.kg !== null), left, width - right, 8, band - 14);
   const slot = plot / points.length, gap = slot > 12 ? 2 : 0.5, w = Math.max(1, Math.min(24, (slot * 0.8 - gap) / 2));
   series.forEach(({ values, color }, s) => values.forEach((value, i) => {
     if (!value) return;
@@ -360,14 +369,33 @@ function drawBars(box, { points, series, ticks, whole, note, empty, name }) {
     svg += `<g class="average"><line ${line} stroke="#fff" stroke-width="4"/><line ${line} stroke="${esc(color)}" stroke-width="2" stroke-dasharray="7 4"/></g>`;
   });
   const swatch = (s) => `<i style="background:${esc(s.color)}"></i>`;
-  box.innerHTML = `<div class="axis-names">${series.map((s, i) => `<span>${swatch(s)}${s.name}, ${s.unit} (${i ? "right" : "left"} axis)</span>`).join("")}</div>
+  box.innerHTML = `<div class="axis-names">${weights ? `<span class="whole">${swatch({ color: WEIGHT_COLOR })}Weight, kg (line at the top)</span>` : ""}${series.map((s, i) => `<span>${swatch(s)}${s.name}, ${s.unit} (${i ? "right" : "left"} axis)</span>`).join("")}</div>
     <div class="plot">${chartSvg(width, height, svg, `${name}. ${points.length} periods, from ${points[0].title} to ${points.at(-1).title}.`)}
     <div class="chart-tip" role="status" hidden></div></div>${note ? `<div class="fit-note">${esc(note)}</div>` : ""}`;
   const plotBox = box.querySelector(".plot");
   readChart(plotBox, { points, width, left, right, beside: w + 8, skip: (p) => p.future, show: (i, tip) => {
     plotBox.querySelectorAll("path[data-i]").forEach((b) => { b.style.opacity = i >= 0 && Number(b.dataset.i) !== i ? 0.45 : ""; });
-    if (i >= 0) tip.innerHTML = series.map((s) => `<strong>${swatch(s)}${s.name}: ${s.values[i] ? esc(s.text(s.values[i])) : "none"}</strong>`).join("") + esc(points[i].title);
+    if (i >= 0) tip.innerHTML = series.map((s) => `<strong>${swatch(s)}${s.name}: ${s.values[i] ? esc(s.text(s.values[i])) : "none"}</strong>`).join("")
+      + (weights && weights[i] !== null ? `<strong>${swatch({ color: WEIGHT_COLOR })}Weight: ${kgText(weights[i])}</strong>` : "") + esc(points[i].title);
   } });
+}
+
+// Weights between two heights, with about two gridlines. The line joins the periods that have entries, each marked by a dot.
+function weightLine(known, left, right, top, bottom) {
+  let low = Math.min(...known.map((w) => w.kg)), high = Math.max(...known.map((w) => w.kg));
+  if (high - low < 1) { const mid = (low + high) / 2; low = mid - 0.5; high = mid + 0.5; } // so tiny changes don't look big
+  const step = axisStep((high - low) * 2, {});
+  low = Math.floor(low / step + 1e-9) * step;
+  high = Math.ceil(high / step - 1e-9) * step;
+  const Y = (kg) => bottom - (kg - low) / (high - low) * (bottom - top);
+  let svg = "";
+  for (let i = 0; low + i * step <= high + step / 1000; i++) {
+    const y = Math.round(Y(low + i * step)) + 0.5;
+    svg += `<line x1="${left}" x2="${right}" y1="${y}" y2="${y}" stroke="var(--border)"/><text x="${left - 6}" y="${y + 4}" text-anchor="end">${axisNumber(Number((low + i * step).toFixed(6)))}</text>`;
+  }
+  const r = known.length > 30 ? 2 : 4, edge = known.length > 30 ? 0 : 2;
+  return `<g class="weights">${svg}<path d="M${known.map((w) => `${w.x.toFixed(1)} ${Y(w.kg).toFixed(1)}`).join("L")}" fill="none" stroke="${WEIGHT_COLOR}" stroke-width="2" stroke-linejoin="round"/>
+    ${known.map((w) => `<circle cx="${w.x}" cy="${Y(w.kg)}" r="${r}" fill="${WEIGHT_COLOR}" stroke="#fff" stroke-width="${edge}"/>`).join("")}</g>`;
 }
 
 function tickText(ticks, X, plot, height) {
@@ -495,7 +523,7 @@ function weightLog() {
 
 function keepWeights() {
   writeJson(WEIGHTS_KEY, weights);
-  renderWeights();
+  renderFitness(); // the other charts show the weights too
 }
 
 function changeWeights(changes) {
@@ -571,7 +599,7 @@ function weightsSignedOut() {
 const weightsUnsent = () => weights.owner ? weights.pending.length : 0;
 
 // Another tab of the app may change the log.
-addEventListener("storage", (e) => { if (e.key === WEIGHTS_KEY) { weights = readWeights(); renderWeights(); } });
+addEventListener("storage", (e) => { if (e.key === WEIGHTS_KEY) { weights = readWeights(); renderFitness(); } });
 
 const validKg = (kg) => typeof kg === "number" && kg >= 20 && kg <= 400;
 

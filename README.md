@@ -27,6 +27,7 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
     sport, not between them. Pace and speed are line charts of one sport at a time
   - The Month and Year views can show everything since 2020 (`SINCE`) instead of one year or all years. Dashed lines show each sport's
     average per full week or month, and can be switched off
+  - With weights in the log, the bar charts also show them as a line along the top: the average of the entries in each week, month or year
   - Figures come only from the tracks in the app that have that sport's type. Route sets, deleted tracks and "Other tracks" aren't
     counted, and indoor sessions aren't stored here at all, so totals can be lower than in Suunto or Strava
   - Undated tracks are left out of all totals. Tracks without a moving time, trimmed ones, and ones whose time can't be right
