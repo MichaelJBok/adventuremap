@@ -78,6 +78,7 @@ const UPLOADED_KEY = "adventuremap.uploadedTo"; // accounts this device has alre
         saveLocal(); setMushrooms([]); setTracks([]);
       }
       weightsSignedOut();
+      trainingSignedOut();
       accountReady(false);
       setStatus("");
       return;
@@ -110,6 +111,12 @@ const UPLOADED_KEY = "adventuremap.uploadedTo"; // accounts this device has alre
     });
     unsubscribers.push(weightCol.onSnapshot({ includeMetadataChanges: true },
       (snap) => weightsFromAccount(snap.docs.map((d) => d.data()), !snap.metadata.fromCache), weightsFailed));
+
+    // The training calendar's ticks and chosen days. Merging means ticks from two devices are both kept.
+    const trainingDoc = db.collection("users").doc(user.uid).collection("settings").doc("training");
+    trainingSignedIn(user.uid, (change) => trainingDoc.set(clean(change), { merge: true }));
+    unsubscribers.push(trainingDoc.onSnapshot({ includeMetadataChanges: true }, (doc) => trainingFromAccount(doc.data(),
+      doc.metadata.hasPendingWrites ? "waiting" : doc.metadata.fromCache ? "loading" : "synced"), trainingFailed));
 
     // First sign-in on this device: send up the places saved here before sync.
     const uploaded = new Set(readJson(UPLOADED_KEY, []));

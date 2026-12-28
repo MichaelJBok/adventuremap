@@ -116,7 +116,7 @@ function showFitness() {
   if (!fitnessMode) return;
   if (!$("fitBody")) {
     $("fitness").innerHTML = `<div class="fit-head"><button type="button" id="fitBack">← Map</button><h1>Fitness</h1>
-      <div class="seg" role="group" aria-label="Show">${["Runs", "Rides", "Weight"].map((t) => `<button type="button" data-tab="${t}">${t}</button>`).join("")}</div></div>
+      <div class="seg" role="group" aria-label="Show">${["Runs", "Rides", "Weight", "Training"].map((t) => `<button type="button" data-tab="${t}">${t}</button>`).join("")}</div></div>
       <div id="fitBody"></div>`;
     $("fitBack").onclick = () => setFitnessMode(false);
     $("fitness").querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => { setFitView({ tab: b.dataset.tab }); $("fitness").scrollTop = 0; }; });
@@ -140,7 +140,7 @@ function renderFitness() {
   if (!fitnessMode || !$("fitBody")) return;
   if (fitView.tab === "Weight") { renderWeights(); return; }
   const page = $("fitness"), scroll = page.scrollTop, focused = document.activeElement?.dataset?.f;
-  renderStats(fitView.tab);
+  if (fitView.tab === "Training") renderTraining(); else renderStats(fitView.tab);
   page.scrollTop = scroll;
   if (focused) page.querySelector(`[data-f="${focused}"]`)?.focus({ preventScroll: true });
 }

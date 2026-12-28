@@ -19,8 +19,8 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
   - Stations show at every useful zoom. Bus stops within 1 km of the trail show from zoom 10, the others from zoom 13. Click a
     stop for its name and its straight-line distance to the trail
   - Signed out, or without the route set, it shows the stops and says what's missing
-- Fitness mode (the chart button in the side menu, `fitness.js`) opens a page over the map with figures for runs, figures for rides, and
-  a weight log. The map waits unchanged underneath; the back button returns to it
+- Fitness mode (the chart button in the side menu, `fitness.js`) opens a page over the map with figures for runs, figures for rides,
+  a weight log and a training calendar. The map waits unchanged underneath; the back button returns to it
   - Runs and rides each show distance, number of outings, moving time and average pace (speed for rides) by week, month or year, as a
     chart and a table, with this week, month and year compared to earlier, and personal bests
   - The bar charts show runs and rides side by side, each on its own axis (runs left, rides right), so compare bar heights within a
@@ -33,6 +33,9 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
   - Weights are in kg, one per date. Signed in, they're stored in `users/{uid}/weights`; signed out, only in the browser, and sent up at
     the next sign-in (if both have an entry for a date, the one saved last stays). Signing out clears them from the page's storage, like
     places. Importing a backup only adds dates without an entry
+  - Training (`training.js`) is a 15-week calendar up to a trail race, in the style of Hal Higdon's plans: three runs, a heavy and a light
+    lifting day, spinning and a rest day each week. The race and the distances are set at the top of the file. Runs on the map tick
+    themselves; the rest is ticked by hand. Ticks and the chosen order of the days are in `users/{uid}/settings/training`, and in the backup
 - `scripts/stops_for_app.py`: makes `skane-stops.json`, the stations and bus stops in and around Skåne, from OpenStreetMap
   (through the Overpass service). The file is published with the app; run the script again now and then to refresh it
 - `scripts/import_kmz.py`: converts a Google My Maps KMZ export to `private/adventure-places.json`, loaded with **Import JSON**

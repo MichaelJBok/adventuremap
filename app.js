@@ -1301,6 +1301,7 @@ $("exportBtn").onclick = () => {
     tracks: tracks.map(({ kind, lines, ...t }) => t),
     deletedTracks: [...knownTrackIds].filter((id) => !live.has(id)),
     weights: weightLog(),
+    training: trainingBackup(),
     display,
   };
   const blob = new Blob([JSON.stringify(backup, null, 1)], { type: "application/json" });
@@ -1446,6 +1447,7 @@ $("importFile").onchange = async (e) => {
       try { done.push(importTracks(data.tracks)); } catch (err) { done.push(`Tracks not imported: ${err.message}.`); }
     }
     if (data.weights?.length) done.push(importWeights(data.weights));
+    if (data.training) done.push(importTraining(data.training));
     if (data.display && typeof data.display === "object") {
       setDisplay(validDisplay(data.display));
       done.push("Display settings restored.");
