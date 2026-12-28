@@ -210,7 +210,7 @@ function colorOf(category) {
 
 function metaLine(p) {
   const when = p.date || p.dateText;
-  if (p.cache) return `${p.cache.type} · D${p.cache.difficulty}/T${p.cache.terrain} · by ${p.cache.owner}`;
+  if (p.cache) return `${when ? `Found ${when} · ` : ""}${p.cache.type} · D${p.cache.difficulty}/T${p.cache.terrain} · by ${p.cache.owner}`;
   return [p.category, when].filter(Boolean).join(" · ");
 }
 
