@@ -1096,31 +1096,65 @@ $("exportBtn").onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
-// A Geocaching "My Finds" file. The date on each cache is when it was placed; the find date is in my log.
+// Reads the .gpx files in a zip, such as Geocaching's My Finds download. The browser does the unpacking; this only
+// walks the zip's list of contents.
+async function gpxTextsInZip(file) {
+  const buffer = await file.arrayBuffer();
+  const view = new DataView(buffer);
+  let end = buffer.byteLength - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error("this zip file is damaged or incomplete");
+  const texts = [];
+  let at = view.getUint32(end + 16, true);
+  for (let n = view.getUint16(end + 10, true); n > 0; n--) {
+    const method = view.getUint16(at + 10, true), size = view.getUint32(at + 20, true);
+    const nameLength = view.getUint16(at + 28, true), local = view.getUint32(at + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buffer, at + 46, nameLength));
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    if (!/\.gpx$/i.test(name) || /-wpts\.gpx$/i.test(name)) continue; // -wpts files list parking spots, not caches
+    if (method !== 0 && method !== 8) throw new Error("this zip file uses an unsupported compression");
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    const packed = new Blob([new Uint8Array(buffer, start, size)]);
+    texts.push(await new Response(method ? packed.stream().pipeThrough(new DecompressionStream("deflate-raw")) : packed).text());
+  }
+  return texts;
+}
+
+// A Geocaching "My Finds" file. The date on each cache is when it was placed; the find date and my notes are in my
+// log. Webcam caches and events count as finds under their own log types.
+const FOUND_LOGS = new Set(["Found it", "Webcam Photo Taken", "Attended"]);
 function parseFinds(text) {
   const doc = new DOMParser().parseFromString(text, "application/xml");
   const inner = (el, tag) => el.getElementsByTagNameNS("*", tag)[0]?.textContent.trim() ?? "";
   return [...doc.getElementsByTagNameNS("*", "wpt")].map((w) => {
     const code = inner(w, "name");
-    const found = [...w.getElementsByTagNameNS("*", "log")].filter((l) => inner(l, "type") === "Found it")
-      .map((l) => inner(l, "date").slice(0, 10)).sort();
+    const found = [...w.getElementsByTagNameNS("*", "log")].filter((l) => FOUND_LOGS.has(inner(l, "type")))
+      .map((l) => ({ date: inner(l, "date").slice(0, 10), text: inner(l, "text") }))
+      .sort((a, b) => a.date.localeCompare(b.date));
     return { id: `gc-${code.toLowerCase()}`, lat: Number(w.getAttribute("lat")), lon: Number(w.getAttribute("lon")),
-      name: `${inner(w, "urlname")} (${code})`, category: GEOCACHES, date: found[0] ?? "", notes: "",
+      name: `${inner(w, "urlname")} (${code})`, category: GEOCACHES, date: found[0]?.date ?? "", notes: found[0]?.text ?? "",
       link: `https://coord.info/${code}`, source: "My Finds",
       cache: { code, owner: inner(w, "owner"), type: inner(w, "type").replace("Geocache|", ""),
         difficulty: Number(inner(w, "difficulty")), terrain: Number(inner(w, "terrain")) } };
   });
 }
 
-// Only adds what's new, so a cache already here keeps any edits and only gains a missing date.
+// Only adds what's new, so a cache already here keeps any edits and only gains a missing date or notes.
 function importFinds(finds) {
   if (!finds.length) throw new Error("no geocaches in this file");
   const current = new Map(places.map((p) => [p.id, p]));
   const added = finds.filter((f) => !current.has(f.id));
-  const dated = finds.filter((f) => f.date && current.has(f.id) && !current.get(f.id).date)
-    .map((f) => ({ ...current.get(f.id), date: f.date }));
-  addPlaces([...added, ...dated]);
-  return `${finds.length.toLocaleString("en-US")} finds in the file: ${added.length.toLocaleString("en-US")} new, ${dated.length.toLocaleString("en-US")} dates filled in.`;
+  let dates = 0, notes = 0;
+  const filled = finds.flatMap((f) => {
+    const here = current.get(f.id);
+    const date = here && !here.date && f.date, note = here && !here.notes && f.notes;
+    if (!date && !note) return [];
+    if (date) dates++;
+    if (note) notes++;
+    return [{ ...here, ...(date ? { date } : {}), ...(note ? { notes: note } : {}) }];
+  });
+  addPlaces([...added, ...filled]);
+  return `${finds.length.toLocaleString("en-US")} finds in the file: ${added.length.toLocaleString("en-US")} new, ${dates.toLocaleString("en-US")} dates and ${notes.toLocaleString("en-US")} notes filled in.`;
 }
 
 // Tracks made from a Strava export by scripts/strava_tracks_for_app.py. They're only kept while signed in.
@@ -1164,6 +1198,11 @@ $("importFile").onchange = async (e) => {
   if (!files.length) return;
   const file = files[0];
   try {
+    if (/\.zip$/i.test(file.name)) {
+      const texts = (await gpxTextsInZip(file)).filter((t) => /groundspeak/i.test(t.slice(0, 2000)));
+      $("importStatus").textContent = importFinds(texts.flatMap(parseFinds));
+      return;
+    }
     // Geocaching's GPX lists finds; any other GPX, and any FIT file, is a workout from a watch.
     const finds = /\.gpx$/i.test(file.name) && /groundspeak/i.test(await file.slice(0, 2000).text());
     if (finds) {

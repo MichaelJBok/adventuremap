@@ -21,7 +21,7 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
 - `scripts/strava_tracks_for_app.py`: turns a Strava account export into `private/strava-tracks.json`; import it while signed in to save the tracks to `users/{uid}/tracks`. Tracks show as lines or as a heatmap
 - `scripts/suunto_tracks_for_app.py`: reads a Suunto data export (Account settings → Export data) and writes the workouts missing from `private/strava-tracks.json` to `private/suunto-tracks.json`, with a list in `private/suunto-missing.txt`; import it the same way
 - `scripts/route_set_for_app.py`: turns trail GPX files (for example Skåneleden's) into a planning route set in `private/`; it shows as a dashed layer, unticked at first and left out of the heatmap
-- **Import file** also reads a Geocaching "My Finds" GPX file, adding only new finds
+- **Import file** also reads a Geocaching "My Finds" download (zip or GPX), adding new finds with my log as notes, and filling in missing dates and notes on caches already here
 - `trackfiles.js`, `sw.js`: workout files (FIT or GPX) exported from a watch app can be imported, dropped on the map, or shared to the installed app on Android, which the service worker receives
 
 To run it locally, serve this folder over HTTP, for example `python3 -m http.server`.
