@@ -8,8 +8,9 @@ const SPORTS = {
 }; // topSpeed, in km/h: a whole outing averaging more than this has a wrong moving time
 const WEIGHT_COLOR = "#257DE0";
 const DAY = 86400000;
+const SINCE = "2020"; // the first year of the longer view
 
-let fitView = { tab: "Runs", period: "month", measure: "distance", range: "365", ...readJson(FITNESS_VIEW_KEY, {}) };
+let fitView = { tab: "Runs", period: "month", measure: "distance", range: "365", since: false, averages: true, ...readJson(FITNESS_VIEW_KEY, {}) };
 let fitYear = null; // the year shown by week or month; null for the current one
 let fitTableOpen = false;
 
@@ -167,7 +168,10 @@ function renderStats(sport) {
   const firstYear = chartDates[0]?.slice(0, 4) ?? thisYear;
   const lastYear = chartDates.at(-1) > now ? chartDates.at(-1).slice(0, 4) : thisYear;
   const year = period === "year" || !fitYear ? thisYear : fitYear < firstYear ? firstYear : fitYear;
-  const keys = periodsOf(period, period === "year" ? lastYear : year, firstYear);
+  const since = fitView.since && period !== "week"; // that many weeks wouldn't fit
+  const from = firstYear > SINCE ? firstYear : SINCE;
+  const keys = period === "year" ? periodsOf(period, lastYear, since ? from : firstYear)
+    : since ? periodsOf("year", lastYear, from).flatMap((y) => periodsOf(period, y)) : periodsOf(period, year);
   const figures = (name) => {
     const list = ofSport(name).filter(isDated), groups = groupBy(list, period);
     return { sport: name, first: list.map(trackDate).sort()[0], rows: keys.map((key) => ({ key, sum: addUp(groups.get(key) ?? []) })),
@@ -180,15 +184,17 @@ function renderStats(sport) {
   $("fitBody").innerHTML = `<div class="tiles">${summaryTiles(dated, sport, now)}</div>
     <div class="fit-tools">
       ${segmented("period", Object.entries(PERIODS).map(([k, p]) => [k, p.name]), period)}
-      ${period === "year" ? "" : `<span class="step"><button type="button" data-f="back" data-step="-1" aria-label="Previous year"${year <= firstYear ? " disabled" : ""}>‹</button>
+      ${period === "week" ? "" : segmented("since", [["no", period === "year" ? "All years" : "One year"], ["yes", `Since ${SINCE}`]], since ? "yes" : "no")}
+      ${period === "year" || since ? "" : `<span class="step"><button type="button" data-f="back" data-step="-1" aria-label="Previous year"${year <= firstYear ? " disabled" : ""}>‹</button>
         <span>${year}</span><button type="button" data-f="forward" data-step="1" aria-label="Next year"${year >= lastYear ? " disabled" : ""}>›</button></span>`}
       <select data-f="measure" id="fitMeasure" aria-label="Figure to show">${Object.entries(MEASURES).map(([k, x]) =>
         `<option value="${k}"${k === measure ? " selected" : ""}>${x.name(sport)}</option>`).join("")}</select>
     </div>
     <div class="card">
-      <div><b>${paired ? "Runs and rides: " + m.name(sport).toLowerCase() : m.name(sport)} by ${period}, ${period === "year" ? "all years" : year}</b> ${paired ? "" : `<span class="fit-note">${m.unit(sport)}${sport === "Runs" ? ", faster is higher" : ""}</span>`}</div>
+      <div><b>${paired ? "Runs and rides: " + m.name(sport).toLowerCase() : m.name(sport)} by ${period}, ${since ? `since ${SINCE}` : period === "year" ? "all years" : year}</b> ${paired ? "" : `<span class="fit-note">${m.unit(sport)}${sport === "Runs" ? ", faster is higher" : ""}</span>`}</div>
       ${charted.map(shownNote).join("")}
       <div class="chart" id="fitChart"></div>
+      ${paired && period !== "year" ? `<label class="avg-switch"><input type="checkbox" id="fitAverages" data-f="averages"${fitView.averages ? " checked" : ""}> Show average lines</label>` : ""}
       ${period === "week" ? `<div class="fit-note">Whole weeks, Monday to Sunday, so the first and last can include days from the neighbouring year.</div>` : ""}
     </div>
     <details id="fitTable"${fitTableOpen ? " open" : ""}><summary>Show ${words.many} as a table</summary>
@@ -203,6 +209,8 @@ function renderStats(sport) {
   const body = $("fitBody");
   body.querySelectorAll("[data-period]").forEach((b) => { b.onclick = () => setFitView({ period: b.dataset.period }); });
   body.querySelectorAll("[data-step]").forEach((b) => { b.onclick = () => { fitYear = String(Number(year) + Number(b.dataset.step)); renderFitness(); }; });
+  body.querySelectorAll("[data-since]").forEach((b) => { b.onclick = () => setFitView({ since: b.dataset.since === "yes" }); });
+  if ($("fitAverages")) $("fitAverages").onchange = () => setFitView({ averages: $("fitAverages").checked });
   $("fitMeasure").onchange = () => setFitView({ measure: $("fitMeasure").value });
   $("fitTable").ontoggle = () => { fitTableOpen = $("fitTable").open; };
   body.querySelectorAll("[data-track]").forEach((b) => { b.onclick = () => {
@@ -280,6 +288,7 @@ function drawPeriodChart(charted, now) {
   const current = p.key(now), { rows } = charted[0], n = rows.length;
   const title = (key) => p.label(key) + (key === current ? ", so far" : "");
   const ticks = rows.flatMap(({ key }, i) => {
+    if (period === "month" && n > 12) return key.endsWith("-01") ? [{ x: (i + 0.5) / n, text: key.slice(0, 4), short: `’${key.slice(2, 4)}` }] : []; // under each January
     if (period === "year") return [{ x: (i + 0.5) / n, text: key, short: `’${key.slice(2)}` }];
     if (period === "month") { const text = niceDate(`${key}-01`, { month: "short" }); return [{ x: (i + 0.5) / n, text, short: text[0] }]; }
     // The month's name goes under the first week that starts in it.
@@ -287,7 +296,7 @@ function drawPeriodChart(charted, now) {
     const text = niceDate(key, { month: "short" });
     return [{ x: (i + 0.5) / n, text, short: text[0] }];
   });
-  const empty = `Nothing to show for ${period === "year" ? "these years" : "this year"}.`;
+  const empty = `Nothing to show for ${period === "year" || n > 53 ? "these years" : "this year"}.`;
   if (measure === "rate") {
     const [{ sport }] = charted;
     drawChart($("fitChart"), { points: rows.map(({ key, sum }, i) => ({ x: (i + 0.5) / n, value: m.value(sum, sport), title: title(key) })), ticks, empty,
@@ -296,14 +305,16 @@ function drawPeriodChart(charted, now) {
   }
   // Only whole periods since the sport's first outing, quiet ones included.
   const text = (v, sport) => m.whole ? number(v, v % 1 ? 1 : 0) : m.text(v, sport); // the sport's name is beside it already
-  const averages = period === "year" ? [] : charted.flatMap(({ sport, first, rows }) => {
+  const averageOf = ({ sport, first, rows }) => {
     const done = rows.filter((r) => first && r.key < current && r.key >= p.key(first));
-    return done.length > 1 ? [`${sport.toLowerCase()} ${text(done.reduce((sum, r) => sum + m.value(r.sum, sport), 0) / done.length, sport)}`] : [];
-  });
+    return period !== "year" && done.length > 1 ? done.reduce((sum, r) => sum + m.value(r.sum, sport), 0) / done.length : null;
+  };
+  const averages = charted.map(averageOf), lines = fitView.averages;
+  const said = charted.flatMap(({ sport }, i) => averages[i] === null ? [] : [`${sport.toLowerCase()} ${text(averages[i], sport)}`]);
   drawBars($("fitChart"), { ticks, empty, whole: m.whole, name: `Runs and rides: ${m.name().toLowerCase()} by ${period}`,
     points: rows.map(({ key }, i) => ({ x: (i + 0.5) / n, title: title(key), future: key > current && charted.every((c) => !c.rows[i].sum.n) })),
-    series: charted.map(({ sport, rows }) => ({ name: sport, color: sportColor(sport), unit: m.unit(sport), values: rows.map((r) => m.value(r.sum, sport)), text: (v) => text(v, sport) })),
-    note: averages.length ? `Average per full ${period}: ${averages.join(" · ")}` : "" });
+    series: charted.map(({ sport, rows }, i) => ({ average: lines ? averages[i] : null, name: sport, color: sportColor(sport), unit: m.unit(sport), values: rows.map((r) => m.value(r.sum, sport)), text: (v) => text(v, sport) })),
+    note: said.length ? `${lines ? "Dashed lines: average" : "Average"} per full ${period}, ${said.join(" · ")}` : "" });
 }
 
 const axisNumber = (v) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -342,6 +353,12 @@ function drawBars(box, { points, series, ticks, whole, note, empty, name }) {
     const x = X(points[i].x) + (s ? gap / 2 : -gap / 2 - w), y = Math.min(base - value / (steps[s] * BAR_STEPS) * (base - top), base - 1), r = Math.min(4, w / 2, base - y);
     svg += `<path data-i="${i}" fill="${esc(color)}" d="M${x} ${base}V${y + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${base}z"/>`;
   }));
+  // Over the bars, on a white edge so each line shows against its own colour.
+  series.forEach(({ average, color }, s) => {
+    if (!average) return;
+    const y = base - average / (steps[s] * BAR_STEPS) * (base - top), line = `x1="${left}" x2="${width - right}" y1="${y}" y2="${y}"`;
+    svg += `<g class="average"><line ${line} stroke="#fff" stroke-width="4"/><line ${line} stroke="${esc(color)}" stroke-width="2" stroke-dasharray="7 4"/></g>`;
+  });
   const swatch = (s) => `<i style="background:${esc(s.color)}"></i>`;
   box.innerHTML = `<div class="axis-names">${series.map((s, i) => `<span>${swatch(s)}${s.name}, ${s.unit} (${i ? "right" : "left"} axis)</span>`).join("")}</div>
     <div class="plot">${chartSvg(width, height, svg, `${name}. ${points.length} periods, from ${points[0].title} to ${points.at(-1).title}.`)}
@@ -392,7 +409,8 @@ function drawChart(box, options) {
     pen = true;
   }
   svg += `<path d="${d}" fill="none" stroke="${esc(color)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-  if (known.length <= 60) for (const p of known) svg += `<circle cx="${X(p.x)}" cy="${Y(p.value)}" r="4" fill="${esc(color)}" stroke="#fff" stroke-width="2"/>`;
+  const alone = (i) => (points[i - 1]?.value ?? null) === null && (points[i + 1]?.value ?? null) === null; // no line would show it
+  for (const [i, p] of points.entries()) if (p.value !== null && (known.length <= 60 || alone(i))) svg += `<circle cx="${X(p.x)}" cy="${Y(p.value)}" r="4" fill="${esc(color)}" stroke="#fff" stroke-width="2"/>`;
   const label = (x, y, words, anchor) => `<text x="${x}" y="${y}" text-anchor="${anchor}" style="fill:var(--fg);font-weight:600" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(words)}</text>`;
   if (options.markLast) { // its value is on the page already
     const end = known.at(-1);
