@@ -86,7 +86,7 @@ const rateText = (rate, sport) => rate === null ? "–" : sport === "Rides" ? `$
 
 const MEASURES = {
   distance: { name: () => "Distance", value: (s) => s.metres / 1000, text: (v) => kmText(v * 1000), unit: () => "km", steps: null },
-  count: { name: (sport) => sport, value: (s) => s.n, text: (v, sport) => v % 1 ? `${number(v, 1)} ${SPORTS[sport].many}` : countText(v, sport), unit: () => "outings", steps: null, whole: true },
+  count: { name: () => "Outings", value: (s) => s.n, text: (v, sport) => v % 1 ? `${number(v, 1)} ${SPORTS[sport].many}` : countText(v, sport), unit: () => "outings", steps: null, whole: true },
   time: { name: () => "Moving time", value: (s) => s.seconds / 3600, text: (v) => timeText(v * 3600), unit: () => "hours", steps: null },
   rate: { name: (sport) => SPORTS[sport].pace, value: rateOf, text: rateText, unit: (sport) => SPORTS[sport].unit },
 };
@@ -160,14 +160,21 @@ function renderStats(sport) {
   }
   const now = today(), thisYear = now.slice(0, 4);
   const dates = dated.map(trackDate).sort();
-  const firstYear = dates[0]?.slice(0, 4) ?? thisYear;
-  const lastYear = dates.at(-1) > now ? dates.at(-1).slice(0, 4) : thisYear;
   const { period, measure } = fitView;
+  // Pace and speed run opposite ways, so those stay one sport at a time; the bars show runs and rides together.
+  const paired = measure !== "rate";
+  const chartDates = paired ? Object.keys(SPORTS).flatMap((s) => ofSport(s).filter(isDated).map(trackDate)).sort() : dates;
+  const firstYear = chartDates[0]?.slice(0, 4) ?? thisYear;
+  const lastYear = chartDates.at(-1) > now ? chartDates.at(-1).slice(0, 4) : thisYear;
   const year = period === "year" || !fitYear ? thisYear : fitYear < firstYear ? firstYear : fitYear;
-  const groups = groupBy(dated, period);
   const keys = periodsOf(period, period === "year" ? lastYear : year, firstYear);
-  const rows = keys.map((key) => ({ key, sum: addUp(groups.get(key) ?? []) }));
-  const shown = addUp(keys.flatMap((k) => groups.get(k) ?? []));
+  const figures = (name) => {
+    const list = ofSport(name).filter(isDated), groups = groupBy(list, period);
+    return { sport: name, first: list.map(trackDate).sort()[0], rows: keys.map((key) => ({ key, sum: addUp(groups.get(key) ?? []) })),
+      shown: addUp(keys.flatMap((k) => groups.get(k) ?? [])) };
+  };
+  const charted = (paired ? Object.keys(SPORTS) : [sport]).map(figures);
+  const { rows } = charted.find((c) => c.sport === sport);
   const m = MEASURES[measure];
 
   $("fitBody").innerHTML = `<div class="tiles">${summaryTiles(dated, sport, now)}</div>
@@ -179,12 +186,12 @@ function renderStats(sport) {
         `<option value="${k}"${k === measure ? " selected" : ""}>${x.name(sport)}</option>`).join("")}</select>
     </div>
     <div class="card">
-      <div><b>${m.name(sport)} by ${period}, ${period === "year" ? "all years" : year}</b> <span class="fit-note">${m.unit(sport)}${measure === "rate" && sport === "Runs" ? ", faster is higher" : ""}</span></div>
-      <div class="fit-note">${countText(shown.n, sport)} · ${kmText(shown.metres)}${shown.timed ? ` · ${timeText(shown.seconds)} moving · ${rateText(rateOf(shown, sport), sport)}` : ""}${shown.n && !shown.timed ? " · no usable moving time" : shown.timed < shown.n ? ` (time and ${sport === "Rides" ? "speed" : "pace"} from ${number(shown.timed)} of them)` : ""}</div>
+      <div><b>${paired ? "Runs and rides: " + m.name(sport).toLowerCase() : m.name(sport)} by ${period}, ${period === "year" ? "all years" : year}</b> ${paired ? "" : `<span class="fit-note">${m.unit(sport)}${sport === "Runs" ? ", faster is higher" : ""}</span>`}</div>
+      ${charted.map(shownNote).join("")}
       <div class="chart" id="fitChart"></div>
       ${period === "week" ? `<div class="fit-note">Whole weeks, Monday to Sunday, so the first and last can include days from the neighbouring year.</div>` : ""}
     </div>
-    <details id="fitTable"${fitTableOpen ? " open" : ""}><summary>Show as a table</summary>
+    <details id="fitTable"${fitTableOpen ? " open" : ""}><summary>Show ${words.many} as a table</summary>
       <table class="fit-table"><thead><tr><th>${PERIODS[period].name}</th><th>km</th><th>${sport}</th><th>Time, h:min</th><th>${words.unit}</th></tr></thead>
       <tbody>${rows.filter((r) => r.sum.n).reverse().map(({ key, sum }) => `<tr><td>${period === "week" ? niceDate(key) : PERIODS[period].label(key)}</td><td>${kmText(sum.metres).replace(" km", "")}</td><td>${number(sum.n)}</td>
         <td>${sum.timed ? minSec(sum.seconds / 60) + (sum.timed < sum.n ? "*" : "") : "–"}</td><td>${rateText(rateOf(sum, sport), sport).replace(` ${words.unit}`, "")}${sum.timed && sum.timed < sum.n ? "*" : ""}</td></tr>`).join("")}</tbody></table>
@@ -192,7 +199,7 @@ function renderStats(sport) {
     <h2>Personal bests</h2><ul class="bests">${bestsHtml(all, dated, sport)}</ul>
     <h2>What this is based on</h2><ul class="fit-basis">${basisHtml(all, dated, dates, sport)}</ul>`;
 
-  drawPeriodChart(rows, sport, now, dates[0]);
+  drawPeriodChart(charted, now);
   const body = $("fitBody");
   body.querySelectorAll("[data-period]").forEach((b) => { b.onclick = () => setFitView({ period: b.dataset.period }); });
   body.querySelectorAll("[data-step]").forEach((b) => { b.onclick = () => { fitYear = String(Number(year) + Number(b.dataset.step)); renderFitness(); }; });
@@ -205,6 +212,9 @@ function renderStats(sport) {
     showTrack(t, fitTrack(t));
   }; });
 }
+
+// The totals behind the chart, for one sport.
+const shownNote = ({ sport, shown }) => `<div class="fit-note">${countText(shown.n, sport)} · ${kmText(shown.metres)}${shown.timed ? ` · ${timeText(shown.seconds)} moving · ${rateText(rateOf(shown, sport), sport)}` : ""}${shown.n && !shown.timed ? " · no usable moving time" : shown.timed < shown.n ? ` (time and ${sport === "Rides" ? "speed" : "pace"} from ${number(shown.timed)} of them)` : ""}</div>`;
 
 function summaryTiles(dated, sport, now) {
   const between = (from, to) => addUp(dated.filter((t) => trackDate(t) >= from && trackDate(t) <= to));
@@ -262,13 +272,13 @@ function basisHtml(all, dated, dates, sport) {
 }
 
 // --- Charts ---
-function drawPeriodChart(rows, sport, now, firstDate) {
+const sportColor = (sport) => kindColor(TRACK_KINDS.find((k) => k.name === sport));
+
+// `charted` has the figures of each sport to draw, for the same periods: both for the bars, one for pace or speed.
+function drawPeriodChart(charted, now) {
   const { period, measure } = fitView, p = PERIODS[period], m = MEASURES[measure];
-  const current = p.key(now), first = firstDate ? p.key(firstDate) : current;
-  const isRate = measure === "rate", n = rows.length;
-  const points = rows.map(({ key, sum }, i) => ({
-    x: (i + 0.5) / n, value: key > current && !sum.n ? null : m.value(sum, sport), title: p.label(key) + (key === current ? ", so far" : ""),
-  }));
+  const current = p.key(now), { rows } = charted[0], n = rows.length;
+  const title = (key) => p.label(key) + (key === current ? ", so far" : "");
   const ticks = rows.flatMap(({ key }, i) => {
     if (period === "year") return [{ x: (i + 0.5) / n, text: key, short: `’${key.slice(2)}` }];
     if (period === "month") { const text = niceDate(`${key}-01`, { month: "short" }); return [{ x: (i + 0.5) / n, text, short: text[0] }]; }
@@ -277,34 +287,92 @@ function drawPeriodChart(rows, sport, now, firstDate) {
     const text = niceDate(key, { month: "short" });
     return [{ x: (i + 0.5) / n, text, short: text[0] }];
   });
-  // Only whole periods since the first outing, quiet ones included.
-  const done = rows.filter((r) => r.key < current && r.key >= first);
-  const average = !isRate && period !== "year" && done.length > 1 ? done.reduce((s, r) => s + m.value(r.sum, sport), 0) / done.length : null;
-  drawChart($("fitChart"), { bars: !isRate, points, ticks, average, color: kindColor(TRACK_KINDS.find((k) => k.name === sport)),
-    text: (v) => m.text(v, sport), axis: isRate && sport === "Runs" ? minSec : (v) => number(v, v % 1 ? 1 : 0),
-    seconds: isRate && sport === "Runs", whole: m.whole, averageName: `Average per full ${period}`, empty: `Nothing to show for ${period === "year" ? "these years" : "this year"}.`,
-    name: `${m.name(sport)} by ${period}` });
+  const empty = `Nothing to show for ${period === "year" ? "these years" : "this year"}.`;
+  if (measure === "rate") {
+    const [{ sport }] = charted;
+    drawChart($("fitChart"), { points: rows.map(({ key, sum }, i) => ({ x: (i + 0.5) / n, value: m.value(sum, sport), title: title(key) })), ticks, empty,
+      color: sportColor(sport), text: (v) => m.text(v, sport), axis: sport === "Runs" ? minSec : axisNumber, seconds: sport === "Runs", name: `${m.name(sport)} by ${period}` });
+    return;
+  }
+  // Only whole periods since the sport's first outing, quiet ones included.
+  const text = (v, sport) => m.whole ? number(v, v % 1 ? 1 : 0) : m.text(v, sport); // the sport's name is beside it already
+  const averages = period === "year" ? [] : charted.flatMap(({ sport, first, rows }) => {
+    const done = rows.filter((r) => first && r.key < current && r.key >= p.key(first));
+    return done.length > 1 ? [`${sport.toLowerCase()} ${text(done.reduce((sum, r) => sum + m.value(r.sum, sport), 0) / done.length, sport)}`] : [];
+  });
+  drawBars($("fitChart"), { ticks, empty, whole: m.whole, name: `Runs and rides: ${m.name().toLowerCase()} by ${period}`,
+    points: rows.map(({ key }, i) => ({ x: (i + 0.5) / n, title: title(key), future: key > current && charted.every((c) => !c.rows[i].sum.n) })),
+    series: charted.map(({ sport, rows }) => ({ name: sport, color: sportColor(sport), unit: m.unit(sport), values: rows.map((r) => m.value(r.sum, sport)), text: (v) => text(v, sport) })),
+    note: averages.length ? `Average per full ${period}: ${averages.join(" · ")}` : "" });
 }
 
+const axisNumber = (v) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+
 // Round steps for about four gridlines. `seconds` steps suit pace.
-function axisStep(span, { seconds, whole }) {
+function axisStep(span, { seconds }) {
   const rough = span / 4 || 1;
   if (seconds) return [5, 10, 15, 30, 60, 120, 300, 600].find((s) => s >= rough) ?? 1200;
   const power = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 5, 10].find((s) => s * power >= rough * 0.999) * power;
-  return whole ? Math.max(1, step) : step;
+  return [1, 2, 5, 10].find((s) => s * power >= rough * 0.999) * power;
 }
 
-// One series, as bars from zero or as a line. Points have x from 0 to 1, a value (null for none) and a title.
+// Two series as pairs of bars, each with its own axis from zero: the first on the left, the second on the right. Both axes
+// have four steps, so they share the gridlines.
+const BAR_STEPS = 4;
+function drawBars(box, { points, series, ticks, whole, note, empty, name }) {
+  if (!series.some((s) => s.values.some((v) => v > 0))) { box.innerHTML = `<p class="fit-note">${empty}</p>`; return; }
+  const width = Math.max(260, box.clientWidth), height = width < 500 ? 200 : 260;
+  const left = 40, right = 40, top = 8, bottom = 22, plot = width - left - right, base = height - bottom;
+  const X = (x) => left + x * plot;
+  const steps = series.map(({ values }) => {
+    const rough = Math.max(...values) / BAR_STEPS || 1, power = 10 ** Math.floor(Math.log10(rough));
+    const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => s * power >= rough * 0.999) * power;
+    return whole ? Math.ceil(step - 1e-9) : step;
+  });
+  let svg = "";
+  for (let i = 0; i <= BAR_STEPS; i++) {
+    const y = Math.round(base - i / BAR_STEPS * (base - top)) + 0.5;
+    svg += `<line x1="${left}" x2="${width - right}" y1="${y}" y2="${y}" stroke="var(--border)"/>`
+      + steps.map((step, s) => `<text x="${s ? width - right + 6 : left - 6}" y="${y + 4}" text-anchor="${s ? "start" : "end"}">${axisNumber(Number((i * step).toFixed(6)))}</text>`).join("");
+  }
+  svg += tickText(ticks, X, plot, height);
+  const slot = plot / points.length, gap = slot > 12 ? 2 : 0.5, w = Math.max(1, Math.min(24, (slot * 0.8 - gap) / 2));
+  series.forEach(({ values, color }, s) => values.forEach((value, i) => {
+    if (!value) return;
+    const x = X(points[i].x) + (s ? gap / 2 : -gap / 2 - w), y = Math.min(base - value / (steps[s] * BAR_STEPS) * (base - top), base - 1), r = Math.min(4, w / 2, base - y);
+    svg += `<path data-i="${i}" fill="${esc(color)}" d="M${x} ${base}V${y + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${base}z"/>`;
+  }));
+  const swatch = (s) => `<i style="background:${esc(s.color)}"></i>`;
+  box.innerHTML = `<div class="axis-names">${series.map((s, i) => `<span>${swatch(s)}${s.name}, ${s.unit} (${i ? "right" : "left"} axis)</span>`).join("")}</div>
+    <div class="plot">${chartSvg(width, height, svg, `${name}. ${points.length} periods, from ${points[0].title} to ${points.at(-1).title}.`)}
+    <div class="chart-tip" role="status" hidden></div></div>${note ? `<div class="fit-note">${esc(note)}</div>` : ""}`;
+  const plotBox = box.querySelector(".plot");
+  readChart(plotBox, { points, width, left, right, beside: w + 8, skip: (p) => p.future, show: (i, tip) => {
+    plotBox.querySelectorAll("path[data-i]").forEach((b) => { b.style.opacity = i >= 0 && Number(b.dataset.i) !== i ? 0.45 : ""; });
+    if (i >= 0) tip.innerHTML = series.map((s) => `<strong>${swatch(s)}${s.name}: ${s.values[i] ? esc(s.text(s.values[i])) : "none"}</strong>`).join("") + esc(points[i].title);
+  } });
+}
+
+function tickText(ticks, X, plot, height) {
+  const room = plot / Math.max(1, ticks.length), roomy = room > 40;
+  const every = !roomy && ticks.some((t) => t.short.length * 7 + 4 > room) ? 2 : 1; // every second label, the last one included
+  return ticks.filter((t, i) => (ticks.length - 1 - i) % every === 0).map((t) =>
+    `<text x="${X(t.x)}" y="${height - 5}" text-anchor="${t.anchor ?? "middle"}">${esc(roomy ? t.text : t.short)}</text>`).join("");
+}
+
+const chartSvg = (width, height, content, label) => `<svg viewBox="0 0 ${width} ${height}" height="${height}" tabindex="0" role="img"
+    aria-label="${esc(`${label} Use the arrow keys to read each one.`)}">${content}</svg>`;
+
+// One series, as a line. Points have x from 0 to 1, a value (null for none) and a title.
 function drawChart(box, options) {
-  const { bars, points, ticks, average, color, text, axis, seconds, empty, name } = options;
+  const { points, ticks, color, text, axis, seconds, empty, name } = options;
   const known = points.filter((p) => p.value !== null);
-  if (!known.length || bars && !known.some((p) => p.value > 0)) { box.innerHTML = `<p class="fit-note">${empty}</p>`; return; }
+  if (!known.length) { box.innerHTML = `<p class="fit-note">${empty}</p>`; return; }
   const width = Math.max(260, box.clientWidth), height = width < 500 ? 200 : 260;
   const left = 40, right = 10, top = 22, bottom = 22;
   const values = known.map((p) => p.value);
-  let low = bars ? 0 : Math.min(...values), high = Math.max(...values, average ?? -Infinity);
-  if (!bars && high === low) { const pad = seconds ? 15 : 1; low -= pad; high += pad; }
+  let low = Math.min(...values), high = Math.max(...values);
+  if (high === low) { const pad = seconds ? 15 : 1; low -= pad; high += pad; }
   const step = axisStep(high - low, options);
   low = Math.floor(low / step + 1e-9) * step;
   high = Math.ceil(high / step - 1e-9) * step;
@@ -315,26 +383,16 @@ function drawChart(box, options) {
     const v = low + i * step, y = Math.round(Y(v)) + 0.5;
     svg += `<line x1="${left}" x2="${width - right}" y1="${y}" y2="${y}" stroke="var(--border)"/><text x="${left - 6}" y="${y + 4}" text-anchor="end">${axis(Number(v.toFixed(6)))}</text>`;
   }
-  const roomy = (width - left - right) / Math.max(1, ticks.length) > 40;
-  for (const t of ticks) svg += `<text x="${X(t.x)}" y="${height - 5}" text-anchor="${t.anchor ?? "middle"}">${esc(roomy ? t.text : t.short)}</text>`;
+  svg += tickText(ticks, X, width - left - right, height);
   const best = known.reduce((a, b) => (seconds ? b.value < a.value : b.value > a.value) ? b : a);
-  if (bars) {
-    const slot = (width - left - right) / points.length, w = Math.max(2, Math.min(24, slot - 2)), base = Y(0);
-    points.forEach((p, i) => {
-      if (!p.value) return;
-      const x = X(p.x) - w / 2, y = Math.min(Y(p.value), base - 1), r = Math.min(4, w / 2, base - y);
-      svg += `<path data-i="${i}" fill="${esc(color)}" d="M${x} ${base}V${y + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${base}z"/>`;
-    });
-  } else {
-    let d = "", pen = false;
-    for (const p of points) {
-      if (p.value === null) { pen = false; continue; }
-      d += `${pen ? "L" : "M"}${X(p.x).toFixed(1)} ${Y(p.value).toFixed(1)}`;
-      pen = true;
-    }
-    svg += `<path d="${d}" fill="none" stroke="${esc(color)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-    if (known.length <= 60) for (const p of known) svg += `<circle cx="${X(p.x)}" cy="${Y(p.value)}" r="4" fill="${esc(color)}" stroke="#fff" stroke-width="2"/>`;
+  let d = "", pen = false;
+  for (const p of points) {
+    if (p.value === null) { pen = false; continue; }
+    d += `${pen ? "L" : "M"}${X(p.x).toFixed(1)} ${Y(p.value).toFixed(1)}`;
+    pen = true;
   }
+  svg += `<path d="${d}" fill="none" stroke="${esc(color)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if (known.length <= 60) for (const p of known) svg += `<circle cx="${X(p.x)}" cy="${Y(p.value)}" r="4" fill="${esc(color)}" stroke="#fff" stroke-width="2"/>`;
   const label = (x, y, words, anchor) => `<text x="${x}" y="${y}" text-anchor="${anchor}" style="fill:var(--fg);font-weight:600" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(words)}</text>`;
   if (options.markLast) { // its value is on the page already
     const end = known.at(-1);
@@ -343,35 +401,39 @@ function drawChart(box, options) {
     const lx = X(best.x), anchor = lx > width - 60 ? "end" : lx < left + 40 ? "start" : "middle";
     svg += label(anchor === "end" ? width - right : lx, Y(best.value) - 9, text(best.value), anchor);
   }
-  if (average !== null && average !== undefined) {
-    const y = Y(average);
-    svg += `<line x1="${left}" x2="${width - right}" y1="${y}" y2="${y}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
-  }
-  box.innerHTML = `<svg viewBox="0 0 ${width} ${height}" height="${height}" tabindex="0" role="img"
-    aria-label="${esc(`${name}. ${known.length} points, from ${known[0].title} to ${known.at(-1).title}. Use the arrow keys to read each one.`)}">${svg}
-    <line class="cross" y1="${top}" y2="${height - bottom}" stroke="var(--muted)" visibility="hidden"/></svg>
-    <div class="chart-tip" role="status" hidden></div>
-    ${average !== null && average !== undefined ? `<div class="fit-note">Dashed line: ${options.averageName.toLowerCase()}, ${esc(text(average))}</div>` : ""}`;
-
-  const el = box.querySelector("svg"), tip = box.querySelector(".chart-tip"), cross = box.querySelector(".cross");
-  let at = -1;
-  const show = (i) => {
-    at = i;
-    box.querySelectorAll("path[data-i]").forEach((b) => { b.style.opacity = i >= 0 && Number(b.dataset.i) !== i ? 0.45 : ""; });
-    tip.hidden = i < 0;
-    cross.setAttribute("visibility", i < 0 || bars ? "hidden" : "visible");
+  svg += `<line class="cross" y1="${top}" y2="${height - bottom}" stroke="var(--muted)" visibility="hidden"/>`;
+  box.innerHTML = `${chartSvg(width, height, svg, `${name}. ${known.length} points, from ${known[0].title} to ${known.at(-1).title}.`)}
+    <div class="chart-tip" role="status" hidden></div>`;
+  const cross = box.querySelector(".cross");
+  readChart(box, { points, width, left, right, skip: (p) => p.value === null, show: (i, tip) => {
+    cross.setAttribute("visibility", i < 0 ? "hidden" : "visible");
     if (i < 0) return;
     const p = points[i], x = X(p.x);
     cross.setAttribute("x1", x); cross.setAttribute("x2", x);
     const value = document.createElement("strong");
-    value.textContent = bars && !p.value ? "None" : text(p.value);
+    value.textContent = text(p.value);
     tip.replaceChildren(value, p.title);
-    tip.style.left = `${Math.max(0, Math.min(width - tip.offsetWidth, x - tip.offsetWidth / 2))}px`;
+  } });
+}
+
+// Reading a chart by pointer, tap or arrow keys. `show(i, tip)` fills the tip for point i, or clears up for -1. `beside` puts the
+// tip that far to the side of the point, so it doesn't hide the bars it describes.
+function readChart(box, { points, width, left, right, beside, skip, show: fill }) {
+  const el = box.querySelector("svg"), tip = box.querySelector(".chart-tip");
+  let at = -1;
+  const show = (i) => {
+    at = i;
+    tip.hidden = i < 0;
+    fill(i, tip);
+    if (i < 0) return;
+    const x = left + points[i].x * (width - left - right);
+    const wide = tip.offsetWidth, start = !beside ? x - wide / 2 : x > width / 2 ? x - beside - wide : x + beside;
+    tip.style.left = `${Math.max(0, Math.min(width - wide, start))}px`;
   };
   el.onpointermove = el.onpointerdown = (e) => {
     const r = el.getBoundingClientRect(), x = ((e.clientX - r.left) * width / r.width - left) / (width - left - right);
     let i = -1;
-    points.forEach((p, j) => { if (p.value !== null && (i < 0 || Math.abs(p.x - x) < Math.abs(points[i].x - x))) i = j; });
+    points.forEach((p, j) => { if (!skip(p) && (i < 0 || Math.abs(p.x - x) < Math.abs(points[i].x - x))) i = j; });
     show(i);
   };
   el.onpointerleave = (e) => { if (e.pointerType === "mouse") show(-1); }; // after a tap the figure stays
@@ -382,7 +444,7 @@ function drawChart(box, options) {
     if (!move) return;
     e.preventDefault();
     let i = at < 0 ? (move > 0 ? -1 : points.length) : at;
-    do i += move; while (points[i] && points[i].value === null);
+    do i += move; while (points[i] && skip(points[i]));
     if (points[i]) show(i);
   };
 }
@@ -587,7 +649,7 @@ function renderWeights() {
   const end = Math.max(dayNumber(today()), start + 1);
   const mid = dateOf(Math.round((start + end) / 2));
   const tick = (date, x, anchor) => { const text = niceDate(date); return { x, anchor, text, short: text }; };
-  drawChart($("weightChart"), { bars: false, color: WEIGHT_COLOR, text: kgText, axis: (v) => number(v, v % 1 ? 1 : 0), name: "Weight",
+  drawChart($("weightChart"), { color: WEIGHT_COLOR, text: kgText, axis: axisNumber, name: "Weight",
     points: inRange.map((w) => ({ x: (dayNumber(w.date) - start) / (end - start), value: w.kg, title: niceDate(w.date) })),
     ticks: [tick(dateOf(start), 0, "start"), ...(end - start > 1 ? [tick(mid, 0.5)] : []), tick(dateOf(end), 1, "end")],
     markLast: true, empty: "No entries in this period." });

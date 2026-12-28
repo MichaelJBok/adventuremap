@@ -23,6 +23,8 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
   a weight log. The map waits unchanged underneath; the back button returns to it
   - Runs and rides each show distance, number of outings, moving time and average pace (speed for rides) by week, month or year, as a
     chart and a table, with this week, month and year compared to earlier, and personal bests
+  - The bar charts show runs and rides side by side, each on its own axis (runs left, rides right), so compare bar heights within a
+    sport, not between them. Pace and speed are line charts of one sport at a time
   - Figures come only from the tracks in the app that have that sport's type. Route sets, deleted tracks and "Other tracks" aren't
     counted, and indoor sessions aren't stored here at all, so totals can be lower than in Suunto or Strava
   - Undated tracks are left out of all totals. Tracks without a moving time, trimmed ones, and ones whose time can't be right

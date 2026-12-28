@@ -136,7 +136,10 @@
   .fit-tools select { width:auto; min-height:42px; }
   .fit-tools .step { display:flex; align-items:center; gap:4px; font-weight:600; }
   .fit-tools .step button { min-width:42px; min-height:42px; }
-  .chart { position:relative; margin-top:8px; }
+  .chart, .plot { position:relative; }
+  .chart { margin-top:8px; }
+  .axis-names { display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--muted); }
+  .axis-names i, .chart-tip i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
   .chart svg { display:block; width:100%; touch-action:pan-y; }
   .chart text { font:11px -apple-system, system-ui, sans-serif; fill:var(--muted); font-variant-numeric:tabular-nums; }
   .chart svg:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -308,13 +311,13 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <!-- Change ?v= on every release so browsers load the new scripts together with this page. -->
-<script src="trail.js?v=20261228h"></script>
-<script src="app.js?v=20261228h"></script>
+<script src="trail.js?v=20261228i"></script>
+<script src="app.js?v=20261228i"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="trackfiles.js?v=20261228h"></script>
-<script src="fitness.js?v=20261228h"></script>
-<script src="sync.js?v=20261228h"></script>
+<script src="trackfiles.js?v=20261228i"></script>
+<script src="fitness.js?v=20261228i"></script>
+<script src="sync.js?v=20261228i"></script>
 </body>
 </html>
