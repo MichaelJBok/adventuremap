@@ -1,5 +1,5 @@
 // Private sync of my places across devices: Google sign-in + Firestore.
-// Shares Svampkartan's Firebase project. Places live in users/{uid}/places, which only that signed-in
+// Shares Svampkartan's Firebase project. Places live in users/{uid}/places and weights in users/{uid}/weights, which only that signed-in
 // person can read or write (the project's rules cover everything under users/{uid}).
 // This config identifies the project; it is not a secret.
 const firebaseConfig = {
@@ -59,7 +59,11 @@ const UPLOADED_KEY = "adventuremap.uploadedTo"; // accounts this device has alre
       }
     }
   };
-  $("signOutBtn").onclick = () => auth.signOut();
+  $("signOutBtn").onclick = () => {
+    const n = weightsUnsent();
+    if (n && !confirm(`${n} weight ${n === 1 ? "change hasn't" : "changes haven't"} reached your account yet and would be lost. Sign out anyway?`)) return;
+    auth.signOut();
+  };
 
   let unsubscribers = [];
   auth.onAuthStateChanged((user) => {
@@ -73,6 +77,7 @@ const UPLOADED_KEY = "adventuremap.uploadedTo"; // accounts this device has alre
         places = [];
         saveLocal(); setMushrooms([]); setTracks([]);
       }
+      weightsSignedOut();
       accountReady(false);
       setStatus("");
       return;
@@ -94,6 +99,17 @@ const UPLOADED_KEY = "adventuremap.uploadedTo"; // accounts this device has alre
           .catch(showError);
       },
     };
+
+    // Weights keep track of what still has to be sent, so entries made signed out or offline are never lost.
+    const weightCol = db.collection("users").doc(user.uid).collection("weights");
+    weightsSignedIn(user.uid, (saved, removedIds) => {
+      const batch = db.batch();
+      saved.forEach((w) => batch.set(weightCol.doc(w.id), clean(w)));
+      removedIds.forEach((id) => batch.delete(weightCol.doc(id)));
+      return batch.commit();
+    });
+    unsubscribers.push(weightCol.onSnapshot({ includeMetadataChanges: true },
+      (snap) => weightsFromAccount(snap.docs.map((d) => d.data()), !snap.metadata.fromCache), weightsFailed));
 
     // First sign-in on this device: send up the places saved here before sync.
     const uploaded = new Set(readJson(UPLOADED_KEY, []));

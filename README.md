@@ -4,7 +4,7 @@ A personal map of places visited, geocache finds and dive sites. Click anything 
 add it to your places, or drop a pin for spots the map doesn't name.
 
 Your places are stored in your browser's local storage, and in a private Firestore collection once you
-sign in. They are never included in this repository. Use **Export JSON** for a backup: one file with your places, tracks (route sets included), deleted tracks and display settings, which **Import file** restores.
+sign in. They are never included in this repository. Use **Export JSON** for a backup: one file with your places, tracks (route sets included), deleted tracks, weight log and display settings, which **Import file** restores. It holds private data, so keep it somewhere safe.
 
 - `index.html`, `app.js`: the app (MapLibre, OpenFreeMap vector tiles, OpenStreetMap data)
 - `sync.js`: Google sign-in and Firestore sync, sharing Svampkartan's Firebase project
@@ -19,6 +19,18 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
   - Stations show at every useful zoom. Bus stops within 1 km of the trail show from zoom 10, the others from zoom 13. Click a
     stop for its name and its straight-line distance to the trail
   - Signed out, or without the route set, it shows the stops and says what's missing
+- Fitness mode (the chart button in the side menu, `fitness.js`) opens a page over the map with figures for runs, figures for rides, and
+  a weight log. The map waits unchanged underneath; the back button returns to it
+  - Runs and rides each show distance, number of outings, moving time and average pace (speed for rides) by week, month or year, as a
+    chart and a table, with this week, month and year compared to earlier, and personal bests
+  - Figures come only from the tracks in the app that have that sport's type. Route sets, deleted tracks and "Other tracks" aren't
+    counted, and indoor sessions aren't stored here at all, so totals can be lower than in Suunto or Strava
+  - Undated tracks are left out of all totals. Tracks without a moving time, trimmed ones, and ones whose time can't be right
+    (averaging over 24 km/h for a run, 60 km/h for a ride) count toward distance and outings but not time or pace. The page says how many
+  - Averages are total distance over total moving time. The fastest ones are for whole outings, not the best stretch within one
+  - Weights are in kg, one per date. Signed in, they're stored in `users/{uid}/weights`; signed out, only in the browser, and sent up at
+    the next sign-in (if both have an entry for a date, the one saved last stays). Signing out clears them from the page's storage, like
+    places. Importing a backup only adds dates without an entry
 - `scripts/stops_for_app.py`: makes `skane-stops.json`, the stations and bus stops in and around Skåne, from OpenStreetMap
   (through the Overpass service). The file is published with the app; run the script again now and then to refresh it
 - `scripts/import_kmz.py`: converts a Google My Maps KMZ export to `private/adventure-places.json`, loaded with **Import JSON**

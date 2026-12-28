@@ -57,6 +57,9 @@ const TRAIL_MODE_KEY = "adventuremap.trailMode"; // { returnTo } while Skåneled
 const TRAIL_BASE_KEY = "adventuremap.trailBase"; // the mode's own base map choices, on this device only
 let trailMode = !!readJson(TRAIL_MODE_KEY, null);
 let trailBase = readJson(TRAIL_BASE_KEY, {});
+const FITNESS_MODE_KEY = "adventuremap.fitnessMode";
+let fitnessMode = readJson(FITNESS_MODE_KEY, false) // see fitness.js
+  && !new URLSearchParams(location.search).has("shared"); // a shared workout is shown on the map
 const TRAIL_HIDDEN_KEY = "adventuremap.trailHidden"; // what's switched off in the mode: trail, runs, station, bus
 let trailHidden = new Set(readJson(TRAIL_HIDDEN_KEY, []));
 let placing = false;
@@ -171,6 +174,7 @@ function setTracks(list) {
   heatPoints = trailRuns = null;
   drawTracks();
   renderTrackKinds();
+  renderFitness();
 }
 
 // Points every HEAT_STEP_M metres along a line, as [lon, lat].
@@ -284,7 +288,7 @@ function setMushroomMode(on, fromHistory = false) {
   box.hidden = !on;
   writeJson(MUSHROOM_MODE_KEY, on);
   // Android's back gesture leaves mushroom mode rather than the app.
-  if (on && !fromHistory) history.pushState({ mushroom: true, trail: trailMode }, "");
+  if (on && !fromHistory) history.pushState({ mushroom: true, trail: trailMode, fitness: fitnessMode }, "");
   if (!on && !fromHistory && history.state?.mushroom) history.back();
 }
 $("mushroomBack").onclick = () => setMushroomMode(false);
@@ -295,8 +299,10 @@ window.mushroomBackShown = () => { $("mushroomBack").hidden = true; };
 addEventListener("popstate", (e) => {
   setMushroomMode(!!e.state?.mushroom, true);
   setTrailMode(!!e.state?.trail, true);
+  setFitnessMode(!!e.state?.fitness, true);
 });
 if (trailMode && !history.state?.trail) history.pushState({ trail: true }, "");
+if (fitnessMode && !history.state?.fitness) history.pushState({ trail: trailMode, fitness: true }, "");
 if (readJson(MUSHROOM_MODE_KEY, false)) setMushroomMode(true);
 
 // Skåneleden mode: the same map showing only the trail, my runs on it, and trains and buses to get there.
@@ -325,7 +331,14 @@ function runsOnTrail() {
   return trailRuns;
 }
 
-$("trailBtn").onclick = () => setTrailMode(!trailMode);
+$("trailBtn").onclick = () => {
+  if (!fitnessMode) { setTrailMode(!trailMode); return; }
+  // From the fitness page this button always leads to the Skåneleden map, which may be waiting underneath.
+  if (trailMode) { setFitnessMode(false); return; }
+  setFitnessMode(false, true);
+  setTrailMode(true, true);
+  history.replaceState({ trail: true }, "");
+};
 
 const stopIcon = (type) => {
   const { color, round, path } = STOP_ICONS[type];
@@ -1279,7 +1292,7 @@ function validDisplay(d) {
 }
 
 // One file holds everything this app keeps: places, tracks (route sets included), deleted tracks' ids so they stay
-// deleted, and the map's display settings. Mushroom finds belong to Svampkartan.
+// deleted, the weight log, and the map's display settings. Mushroom finds belong to Svampkartan.
 $("exportBtn").onclick = () => {
   const live = new Set(tracks.map((t) => t.id));
   const backup = {
@@ -1287,6 +1300,7 @@ $("exportBtn").onclick = () => {
     places,
     tracks: tracks.map(({ kind, lines, ...t }) => t),
     deletedTracks: [...knownTrackIds].filter((id) => !live.has(id)),
+    weights: weightLog(),
     display,
   };
   const blob = new Blob([JSON.stringify(backup, null, 1)], { type: "application/json" });
@@ -1414,7 +1428,7 @@ $("importFile").onchange = async (e) => {
       await importTrackFiles(files.filter((f) => /\.(fit|gpx)$/i.test(f.name)));
       return;
     }
-    // A backup from Export JSON can hold places, tracks, deleted tracks and display settings; a file made by the
+    // A backup from Export JSON can hold places, tracks, deleted tracks, weights and display settings; a file made by the
     // scripts holds only tracks or only places.
     const data = JSON.parse(await file.text());
     const done = [];
@@ -1431,6 +1445,7 @@ $("importFile").onchange = async (e) => {
     if (data.tracks?.length) {
       try { done.push(importTracks(data.tracks)); } catch (err) { done.push(`Tracks not imported: ${err.message}.`); }
     }
+    if (data.weights?.length) done.push(importWeights(data.weights));
     if (data.display && typeof data.display === "object") {
       setDisplay(validDisplay(data.display));
       done.push("Display settings restored.");

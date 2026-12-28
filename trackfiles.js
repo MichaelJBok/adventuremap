@@ -188,6 +188,15 @@ async function fetchLinkedWorkout(text) {
   return file;
 }
 
+// Moves the map to a whole track, and gives its middle.
+function fitTrack(t) {
+  const pts = t.lines.flat();
+  const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
+  const bounds = [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
+  map.fitBounds(bounds, { padding: 60, maxZoom: 15 });
+  return [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2];
+}
+
 // Imports watch files, then shows the newest on the map so it's clear what arrived.
 async function importTrackFiles(files) {
   const found = [], failed = [];
@@ -209,6 +218,7 @@ async function importTrackFiles(files) {
     message = `The track couldn't be saved: ${e.message}`;
   }
   $("importStatus").textContent = message;
+  setFitnessMode(false); // the result shows on the map
   const newest = found.sort((a, b) => b.date.localeCompare(a.date))[0];
   if (!newest) {
     // The side panel is often hidden on a phone, so the result always shows on the map.
@@ -216,11 +226,7 @@ async function importTrackFiles(files) {
     return message;
   }
   const t = { ...newest, kind: trackKind(newest), lines: newest.polylines.map(decodePolyline) };
-  const pts = t.lines.flat();
-  const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
-  const bounds = [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
-  map.fitBounds(bounds, { padding: 60, maxZoom: 15 });
-  openPopup([(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2],
+  openPopup(fitTrack(t),
     `<div class="pop-title">${esc(t.name)}</div><div class="pop-meta">${esc(trackMeta(t))}</div><p class="pop-notes">${esc(message)}</p>`);
   highlightTrack(t);
   popup.once("close", () => highlightTrack(null));
