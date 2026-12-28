@@ -108,8 +108,11 @@ const shortDay = (date, options) => niceDate(date, { day: "numeric", month: "sho
 
 function renderTraining() {
   const weeks = trainingWeeks(), now = today(), first = weeks[0].from;
-  const ran = new Map(); // metres run by date
-  for (const t of ofSport("Runs").filter(isDated)) ran.set(trackDate(t), (ran.get(trackDate(t)) ?? 0) + (t.distance || 0));
+  const runs = new Map(); // the runs of each date
+  for (const t of ofSport("Runs").filter(isDated)) runs.set(trackDate(t), [...(runs.get(trackDate(t)) ?? []), t]);
+  const ran = new Map([...runs].map(([date, list]) => [date, addUp(list).metres])); // metres run by date
+  // The pace of a day's runs together, or nothing when none has a usable moving time.
+  const paceOn = (date) => { const rate = rateOf(addUp(runs.get(date) ?? []), "Runs"); return rate === null ? "" : `<span class="day-pace">${rateText(rate, "Runs")}</span>`; };
   const ranIn = (week) => week.days.reduce((sum, d) => sum + (ran.get(d.date) ?? 0), 0);
   const week = weeks.find((w) => now >= w.from && now <= w.to), day = week?.days.find((d) => d.date === now);
   const left = dayNumber(RACE.date) - dayNumber(now);
@@ -122,7 +125,7 @@ function renderTraining() {
     const session = SESSIONS[d.kind], done = isDone(d), metres = ran.get(d.date);
     const inside = `<span class="day-date"><abbr title="${DAY_NAMES[i]}">${DAY_NAMES[i].slice(0, 3)}</abbr> ${shortDay(d.date)}</span>
       <span class="day-what">${session.name}${d.km ? ` <b>${planKm(d.km)}</b>` : ""}</span>
-      <span class="day-done">${metres && session.run ? `✓ Ran ${kmText(metres)}` : done ? "✓ Done" : ""}</span>${metres && !session.run ? `<span class="day-done also">Ran ${kmText(metres)}</span>` : ""}`;
+      <span class="day-done">${metres && session.run ? `✓ Ran ${kmText(metres)}${paceOn(d.date)}` : done ? "✓ Done" : ""}</span>${metres && !session.run ? `<span class="day-done also">Ran ${kmText(metres)}${paceOn(d.date)}</span>` : ""}`;
     const look = `class="day${d.date === now ? " now" : ""}${done ? " done" : ""}${d.kind === "rest" ? " rest" : ""}${d.kind === "race" ? " race" : ""}" style="--c:${esc(colorOfSession(d.kind))}"`;
     // A run that's on the map ticks itself. Everything else is ticked by hand, once its day has come.
     return d.kind === "rest" || d.date > now && !done || session.run && metres ? `<div ${look}>${inside}</div>`
