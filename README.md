@@ -39,7 +39,7 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
     places. Importing a backup only adds entries that aren't there
   - Training (`training.js`) is a 15-week calendar up to a trail race, in the style of Hal Higdon's plans: three runs, a heavy and a light
     lifting day, spinning and a rest day each week. The race and the distances are set at the top of the file. Runs on the map tick
-    themselves; the rest is ticked by hand. Ticks and the chosen order of the days are in `users/{uid}/settings/training`, and in the backup
+    themselves; the rest is ticked by hand. A finished day is shaded in its colour. Ticks and the chosen order of the days are in `users/{uid}/settings/training`, and in the backup
 - `scripts/stops_for_app.py`: makes `skane-stops.json`, the stations and bus stops in and around Skåne, from OpenStreetMap
   (through the Overpass service). The file is published with the app; run the script again now and then to refresh it
 - `scripts/import_kmz.py`: converts a Google My Maps KMZ export to `private/adventure-places.json`, loaded with **Import JSON**

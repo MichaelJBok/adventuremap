@@ -182,6 +182,9 @@
   #fitness .day { display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:3px; min-width:0; min-height:92px; padding:8px; border:0; border-top:4px solid var(--c); border-radius:0; background:none; color:var(--fg); font-size:13px; font-weight:400; text-align:left; }
   #fitness .day + .day { border-left:1px solid var(--border); }
   #fitness button.day:hover { background:var(--bg); }
+  #fitness .day.done { background:color-mix(in srgb, var(--c) 22%, #fff); }
+  #fitness button.day.done:hover { background:color-mix(in srgb, var(--c) 30%, #fff); }
+  #fitness .day.done .day-date, #fitness .day.done .also { color:var(--fg); }
   #fitness .day.now { box-shadow:inset 0 0 0 2px var(--accent); }
   #fitness .day.rest .day-what { color:var(--muted); }
   #fitness .day.race .day-what { font-weight:700; }
@@ -359,14 +362,14 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <!-- Change ?v= on every release so browsers load the new scripts together with this page. -->
-<script src="trail.js?v=20261228t"></script>
-<script src="app.js?v=20261228t"></script>
+<script src="trail.js?v=20261228u"></script>
+<script src="app.js?v=20261228u"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="trackfiles.js?v=20261228t"></script>
-<script src="training.js?v=20261228t"></script>
-<script src="fitness.js?v=20261228t"></script>
-<script src="sync.js?v=20261228t"></script>
+<script src="trackfiles.js?v=20261228u"></script>
+<script src="training.js?v=20261228u"></script>
+<script src="fitness.js?v=20261228u"></script>
+<script src="sync.js?v=20261228u"></script>
 </body>
 </html>
