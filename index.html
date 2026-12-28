@@ -96,10 +96,22 @@
   .pop-list li { padding:3px 0; border-bottom:1px solid var(--border); }
   .pop-list button.link { font-size:14px; text-align:left; display:block; }
 
+  /* Skåneleden mode */
+  .maplibregl-ctrl button.menu-btn.active { background:#EF6C00; color:#fff; }
+  #app:not(.trail-mode) .trail-only { display:none; }
+  #app.trail-mode .usual-map, #app.trail-mode .pin-btn { display:none; }
+  #trailLegend { background:rgba(255,255,255,.92); border-radius:8px; box-shadow:0 0 0 2px rgba(0,0,0,.1); padding:6px 10px; max-width:230px; font-size:13px; color:var(--fg); }
+  #trailLegend p { margin:2px 0; }
+  .legend-row { display:flex; gap:8px; align-items:center; min-height:22px; }
+  .legend-row svg, .legend-line { flex:none; width:18px; }
+  .legend-line { border-top:4px solid var(--c); }
+  .legend-line.dashed { border-top-style:dashed; }
+
   @media (max-width: 700px) {
     #app { flex-direction:column-reverse; }
     #side { width:100%; height:45%; border-right:0; border-top:1px solid var(--border); }
     #map { min-height:0; }
+    #trailLegend { margin-bottom:28px; } /* clear of the credits, which take two lines on a phone */
   }
 </style>
 </head>
@@ -107,7 +119,7 @@
 <div id="app">
   <aside id="side">
     <h1>Adventure Map</h1>
-    <p class="hint">Click anything named on the map to add it, or press the pin button to drop your own.</p>
+    <p class="hint usual-map">Click anything named on the map to add it, or press the pin button to drop your own.</p>
 
     <h2>Account</h2>
     <p class="hint" id="accountText">Sign in to keep your places private and synced across your devices.</p>
@@ -163,6 +175,9 @@
     <input type="range" id="baseFade" min="0" max="0.8" step="0.05" style="padding:0;border:0">
     </details>
 
+    <p class="hint trail-only" style="margin-top:12px">Skåneleden mode shows only the trail, your runs with at least 300 m on it, and train and bus stops. Base map choices made here are kept for this mode.</p>
+
+    <div class="usual-map">
     <h2><label class="all-toggle"><input type="checkbox" id="allCats" aria-label="Show all categories">Categories</label></h2>
     <ul id="catList" class="cat-list"></ul>
     <button type="button" class="link" id="resetColors" hidden>Reset colours and sizes</button>
@@ -181,6 +196,7 @@
       </select>
     </div>
     <ul id="trackList" class="cat-list"></ul>
+    </div>
     <form id="stravaSetup" hidden>
       <p class="hint">Create an API app at strava.com/settings/api with the callback domain <b>michaeljbok.github.io</b>, then paste its details here. They stay private to your account.</p>
       <label for="sClientId">Client ID</label>
@@ -195,10 +211,12 @@
     </div>
     <p class="hint" id="stravaStatus" aria-live="polite" style="margin-top:8px"></p>
 
+    <div class="usual-map">
     <h2>My places</h2>
     <input id="search" type="search" placeholder="Search names and notes" aria-label="Search my places">
     <ul id="placeList"></ul>
     <p class="hint" id="listStatus"></p>
+    </div>
 
     <div class="row">
       <button type="button" id="exportBtn">Export JSON</button>
@@ -228,12 +246,13 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <!-- Change ?v= on every release so browsers load the new scripts together with this page. -->
-<script src="app.js?v=20261228a"></script>
+<script src="trail.js?v=20261228b"></script>
+<script src="app.js?v=20261228b"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="trackfiles.js?v=20261228a"></script>
-<script src="strava.js?v=20261228a"></script>
-<script src="sync.js?v=20261228a"></script>
+<script src="trackfiles.js?v=20261228b"></script>
+<script src="strava.js?v=20261228b"></script>
+<script src="sync.js?v=20261228b"></script>
 </body>
 </html>

@@ -53,6 +53,10 @@ let trackView = readJson(TRACK_VIEW_KEY, "lines");
 let display = { ...DEFAULT_DISPLAY, ...readJson(DISPLAY_KEY, {}) };
 let hidden = new Set(readJson(HIDDEN_KEY, []));
 let cloud = null; // set by sync.js while signed in
+const TRAIL_MODE_KEY = "adventuremap.trailMode"; // { returnTo } while Skåneleden mode is on
+const TRAIL_BASE_KEY = "adventuremap.trailBase"; // the mode's own base map choices, on this device only
+let trailMode = !!readJson(TRAIL_MODE_KEY, null);
+let trailBase = readJson(TRAIL_BASE_KEY, {});
 let placing = false;
 let draft = null; // { marker, editing } while the form is open
 let popup = null;
@@ -162,7 +166,7 @@ let knownTrackIds = new Set();
 function setTracks(list) {
   knownTrackIds = new Set(list.map((t) => t.id));
   tracks = list.filter((t) => !t.deleted).map((t) => ({ ...t, name: cleanTrackName(t.name ?? ""), kind: trackKind(t), lines: (t.polylines ?? [t.polyline]).filter(Boolean).map(decodePolyline) }));
-  heatPoints = null;
+  heatPoints = trailRuns = null;
   drawTracks();
   renderTrackKinds();
 }
@@ -223,7 +227,7 @@ function findSaved(name, lat, lon) {
 
 // --- Map ---
 const view = readJson(VIEW_KEY, { center: [13, 45], zoom: 3 });
-let currentStyle = styleUrl(display.base?.map);
+let currentStyle = styleUrl({ ...display.base, ...(trailMode ? trailBase : {}) }.map);
 const map = new maplibregl.Map({ container: "map", style: currentStyle, ...view });
 // Zoom sits at the bottom so the buttons at the top match Svampkartan's in mushroom mode.
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "bottom-right");
@@ -234,7 +238,7 @@ map.on("moveend", () => writeJson(VIEW_KEY, { center: map.getCenter().toArray(),
 class PinControl {
   onAdd() {
     const box = document.createElement("div");
-    box.className = "maplibregl-ctrl maplibregl-ctrl-group";
+    box.className = "maplibregl-ctrl maplibregl-ctrl-group pin-btn";
     box.innerHTML = `<button type="button" class="place-btn" id="placeBtn" aria-label="Drop a pin" aria-pressed="false" title="Drop a pin">
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 22s7-7.2 7-12.5a7 7 0 0 0-14 0C5 14.8 12 22 12 22z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 6.5v6M9 9.5h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`;
     box.firstElementChild.onclick = () => setPlacing(!placing);
@@ -290,7 +294,7 @@ function setMushroomMode(on, fromHistory = false) {
   box.hidden = !on;
   writeJson(MUSHROOM_MODE_KEY, on);
   // Android's back gesture leaves mushroom mode rather than the app.
-  if (on && !fromHistory) history.pushState({ mushroom: true }, "");
+  if (on && !fromHistory) history.pushState({ mushroom: true, trail: trailMode }, "");
   if (!on && !fromHistory && history.state?.mushroom) history.back();
 }
 $("mushroomBack").onclick = () => setMushroomMode(false);
@@ -298,8 +302,208 @@ $("mushroomFrame").onload = () => { try { $("mushroomFrame").contentWindow.setMe
 // Svampkartan draws its own back button where the mushroom button is; this one stays only as a fallback.
 window.setMushroomMode = setMushroomMode;
 window.mushroomBackShown = () => { $("mushroomBack").hidden = true; };
-addEventListener("popstate", (e) => setMushroomMode(!!e.state?.mushroom, true));
+addEventListener("popstate", (e) => {
+  setMushroomMode(!!e.state?.mushroom, true);
+  setTrailMode(!!e.state?.trail, true);
+});
+if (trailMode && !history.state?.trail) history.pushState({ trail: true }, "");
 if (readJson(MUSHROOM_MODE_KEY, false)) setMushroomMode(true);
+
+// Skåneleden mode: the same map showing only the trail, my runs on it, and trains and buses to get there.
+// Nothing here touches the saved categories, tracks or display settings, so leaving it brings the usual map back.
+const TRAIL_PLAN = /^sk[åa]neleden/i;
+const SKANE = [[12.4, 55.3], [14.65, 56.55]];
+const STOP_NEAR_M = 1000; // bus stops this close to the trail show first; the rest only up close
+const STOP_REACH_M = 3000; // how far from the trail a stop's distance is still worth telling
+const STOP_ICONS = {
+  station: { color: "#0D47A1", size: 26, round: 6, path: "M8 5h8a2 2 0 0 1 2 2v7a2.5 2.5 0 0 1-2.5 2.5l1.5 2h-2l-1.4-2H10.4L9 18.5H7l1.5-2A2.5 2.5 0 0 1 6 14V7a2 2 0 0 1 2-2zM7.8 7v4h8.4V7zM9 13a1.1 1.1 0 1 0 .01 0zM15 13a1.1 1.1 0 1 0 .01 0z" },
+  bus: { color: "#00796B", size: 20, round: 12, path: "M8 5.5h8A1.8 1.8 0 0 1 17.8 7.3V16h-1v1.6h-2V16H9.2v1.6h-2V16h-1V7.3A1.8 1.8 0 0 1 8 5.5zM7.7 7.5v4h8.6v-4zM8.8 13a1 1 0 1 0 .01 0zM15.2 13a1 1 0 1 0 .01 0z" },
+};
+const SCRIPT_VERSION = new URL(document.currentScript.src).search; // the stops file changes along with the scripts
+let stops = null; // [{ name, type, at }] once loaded
+let stopsState = ""; // "", "loading" or "failed"
+let trailRuns = null; // ids of the runs on the trail, worked out when first needed
+
+const isTrail = (t) => TRAIL_PLAN.test((t.plan ?? "").normalize("NFC"));
+const trailRoutes = () => tracks.filter(isTrail);
+
+function runsOnTrail() {
+  if (!trailRuns) {
+    const index = trailIndex(trailRoutes(), TRAIL_NEAR_M);
+    trailRuns = new Set(tracks.filter((t) => t.kind.name === "Runs" && longestOnTrail(t.lines, index) >= TRAIL_MIN_M).map((t) => t.id));
+  }
+  return trailRuns;
+}
+
+class TrailControl {
+  onAdd() {
+    const box = document.createElement("div");
+    box.className = "maplibregl-ctrl maplibregl-ctrl-group";
+    box.innerHTML = `<button type="button" class="menu-btn" id="trailBtn">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V3M12 4.5h6l2 2-2 2h-6M12 10.5H6l-2 2 2 2h6"/></svg></button>`;
+    box.firstElementChild.onclick = () => setTrailMode(!trailMode);
+    return box;
+  }
+  onRemove() {}
+}
+map.addControl(new TrailControl(), "top-left");
+
+// What the map shows in this mode, and anything missing, above the scale.
+class TrailLegend {
+  onAdd() {
+    const box = document.createElement("div");
+    box.className = "maplibregl-ctrl";
+    box.id = "trailLegend";
+    box.setAttribute("aria-live", "polite");
+    return box;
+  }
+  onRemove() {}
+}
+map.addControl(new TrailLegend(), "bottom-left");
+
+const stopIcon = (type) => {
+  const { color, round, path } = STOP_ICONS[type];
+  return `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect width="24" height="24" rx="${round}" fill="${color}"/><path d="${path}" fill="#fff" fill-rule="evenodd"/></svg>`;
+};
+
+function renderTrailMode() {
+  $("app").classList.toggle("trail-mode", trailMode);
+  const button = $("trailBtn");
+  button.classList.toggle("active", trailMode);
+  button.setAttribute("aria-pressed", String(trailMode));
+  button.title = trailMode ? "Leave Skåneleden mode" : "Skåneleden mode";
+  button.setAttribute("aria-label", "Skåneleden mode");
+  $("trailLegend").hidden = !trailMode;
+  if (!trailMode) return;
+  const trail = trailRoutes()[0];
+  const row = (mark, text) => `<div class="legend-row">${mark}<span>${text}</span></div>`;
+  const line = (kind) => `<span class="legend-line${kind.plan && !display.solid[kind.name] ? " dashed" : ""}" style="--c:${esc(kindColor(kind))}"></span>`;
+  let html = "";
+  if (trail) {
+    const n = runsOnTrail().size;
+    html += row(line(trail.kind), "Skåneleden") + row(line(TRACK_KINDS[0]), `${n.toLocaleString("en-US")} ${n === 1 ? "run" : "runs"} on it`);
+  } else {
+    html += `<p>${cloud ? (knownTrackIds.size
+      ? "Skåneleden isn't among your tracks. Add its route set with Import file."
+      : "Loading your tracks…")
+      : "Sign in to see Skåneleden and your runs on it."}</p>`;
+  }
+  if (stops) {
+    html += row(stopIcon("station"), "Train station")
+      + row(stopIcon("bus"), map.getZoom() < (trail ? 10 : 13) ? "Bus stop (zoom in)" : "Bus stop");
+  } else {
+    html += `<p>${stopsState === "failed" ? "Train and bus stops couldn't be loaded." : "Loading stops…"}</p>`;
+  }
+  if ($("trailLegend").innerHTML !== html) $("trailLegend").innerHTML = html;
+}
+map.on("zoomend", () => { if (trailMode) renderTrailMode(); });
+
+function setTrailMode(on, fromHistory = false) {
+  if (on === trailMode) return;
+  popup?.remove();
+  closeStylePanel();
+  setPlacing(false);
+  const { returnTo } = readJson(TRAIL_MODE_KEY, null) ?? {};
+  trailMode = on;
+  writeJson(TRAIL_MODE_KEY, on ? { returnTo: { center: map.getCenter().toArray(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() } } : null);
+  // Before the map moves, so its zoom handler sees the new state.
+  redrawAll();
+  if (on) {
+    loadStops();
+    const { lng, lat } = map.getCenter();
+    const inSkane = lng > SKANE[0][0] && lng < SKANE[1][0] && lat > SKANE[0][1] && lat < SKANE[1][1];
+    if (!inSkane || map.getZoom() < 7) map.fitBounds(SKANE, { padding: 20, bearing: 0, pitch: 0, animate: false });
+  } else if (returnTo) map.jumpTo(returnTo);
+  if (on && !fromHistory) history.pushState({ trail: true }, "");
+  if (!on && !fromHistory && history.state?.trail) history.back();
+}
+
+// Everything that depends on the mode.
+function redrawAll() {
+  drawPlaces();
+  drawTracks();
+  applyBase();
+}
+
+async function loadStops() {
+  if (stops || stopsState === "loading") return;
+  stopsState = "loading";
+  renderTrailMode();
+  try {
+    const res = await fetch(`skane-stops.json${SCRIPT_VERSION}`);
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    const read = (list, type) => list.map(([name, lon, lat]) => ({ name, type, at: [lon, lat] }));
+    stops = [...read(data.stations, "station"), ...read(data.busStops, "bus")];
+    stopsState = "";
+  } catch {
+    stopsState = "failed"; // tried again the next time the mode is entered
+  }
+  drawStops();
+}
+
+let stopsDrawnFor = null; // the tracks the distances were worked out from
+function drawStops() {
+  renderTrailMode();
+  if (!map.getSource("stops")) return;
+  for (const id of STOP_LAYERS) map.setLayoutProperty(id, "visibility", trailMode ? "visible" : "none");
+  if (!trailMode || !stops || stopsDrawnFor === tracks) return;
+  stopsDrawnFor = tracks;
+  const routes = trailRoutes();
+  const index = trailIndex(routes, STOP_REACH_M);
+  map.getSource("stops").setData({ type: "FeatureCollection", features: stops.map(({ name, type, at }) => {
+    const nearest = index.nearest(...flat(at));
+    return { type: "Feature", geometry: { type: "Point", coordinates: at },
+      properties: { name, type, metres: nearest ? Math.round(nearest.m) : 99999, route: nearest?.name ?? "" } };
+  }) });
+}
+
+const STOP_LAYERS = ["stops-bus-far", "stops-bus", "stops-station"];
+function addStopLayers() {
+  map.addSource("stops", { type: "geojson", data: { type: "FeatureCollection", features: [] } }); // the base map already credits OpenStreetMap
+  // Where icons would overlap, the stop nearest the trail wins; zooming in brings out the rest.
+  const layer = (id, type, minzoom, labelZoom, filter, extra = {}) => map.addLayer({ id, type: "symbol", source: "stops", minzoom,
+    filter: ["all", ["==", ["get", "type"], type], ...filter],
+    layout: { visibility: "none", "icon-image": `stop-${type}`, "icon-padding": 1, "symbol-sort-key": ["get", "metres"],
+      "text-field": ["step", ["zoom"], "", labelZoom, ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": 11,
+      "text-offset": [0, 1.1], "text-anchor": "top", "text-optional": true, ...extra },
+    paint: { "text-color": STOP_ICONS[type].color, "text-halo-color": "#fff", "text-halo-width": 1.4 } });
+  layer("stops-bus-far", "bus", 13, 14, [[">", ["get", "metres"], STOP_NEAR_M]]);
+  layer("stops-bus", "bus", 10, 13, [["<=", ["get", "metres"], STOP_NEAR_M]]);
+  layer("stops-station", "station", 6, 9, [], { "icon-allow-overlap": true, "text-size": 12 });
+}
+
+// Icons are drawn when the map first asks for them, which it does again after a base map change.
+map.on("styleimagemissing", ({ id }) => {
+  const icon = STOP_ICONS[id.replace(/^stop-/, "")];
+  if (!icon || !id.startsWith("stop-") || map.hasImage(id)) return;
+  const pixels = icon.size * 2, canvas = document.createElement("canvas");
+  canvas.width = canvas.height = pixels;
+  const c = canvas.getContext("2d");
+  c.scale(pixels / 24, pixels / 24);
+  c.beginPath();
+  c.roundRect(0.8, 0.8, 22.4, 22.4, icon.round);
+  c.fillStyle = icon.color;
+  c.fill();
+  c.strokeStyle = "#fff";
+  c.lineWidth = 1.6;
+  c.stroke();
+  c.fillStyle = "#fff";
+  c.fill(new Path2D(icon.path), "evenodd");
+  map.addImage(id, c.getImageData(0, 0, pixels, pixels), { pixelRatio: 2 });
+});
+
+const stopAt = (p) => trailMode && map.getLayer("stops-station")
+  ? map.queryRenderedFeatures(near(p), { layers: STOP_LAYERS }).sort((a, b) => (b.properties.type === "station") - (a.properties.type === "station"))[0] : null;
+
+function showStop(f) {
+  const { name, type, metres: m, route } = f.properties;
+  const away = m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+  const what = type === "station" ? "Train station" : "Bus stop";
+  openPopup(f.geometry.coordinates, `<div class="pop-title">${esc(name || what)}</div>
+    ${name ? `<div class="pop-meta">${what}</div>` : ""}
+    ${route ? `<div class="pop-meta">${away} in a straight line from Skåneleden ${esc(route)}</div>` : ""}`);
+}
 
 function setMenuHidden(hidden) {
   $("app").classList.toggle("menu-hidden", hidden);
@@ -337,9 +541,10 @@ const OVERLAYS = {
     attribution: "Routes &copy; <a href=\"https://cycling.waymarkedtrails.org\">Waymarked Trails</a>" },
 };
 const DEFAULT_BASE = { map: "", labels: true, roads: true, hillshade: false, hiking: false, cycling: false, fade: 0 };
-const baseOptions = () => ({ ...DEFAULT_BASE, ...display.base });
+const baseOptions = () => ({ ...DEFAULT_BASE, ...display.base, ...(trailMode ? trailBase : {}) });
 let baseLabels = []; // the base map's own label layers, found when it loads
 let baseLayerIds = new Set(); // every layer of the base style, so a style swap knows which layers are mine
+let baseStops = []; // its own station and bus stop icons, which Skåneleden mode replaces
 let baseRoads = new Set(); // its roads and their names; paths and railways stay, being useful outdoors
 
 // Where the run of label layers at the top of a style begins. One-way arrows sit among the roads
@@ -353,6 +558,7 @@ function labelsStart(layers) {
 function findBaseLayers(ids) {
   const layers = map.getStyle().layers.filter((l) => ids.has(l.id));
   baseLabels = [...layers.filter((l) => l.type === "symbol").map((l) => l.id), "peak-labels"];
+  baseStops = layers.filter((l) => l["source-layer"] === "poi" && /transit/.test(l.id)).map((l) => l.id);
   baseRoads = new Set(layers.filter((l) => ["transportation", "transportation_name"].includes(l["source-layer"])
     && !/rail|path|pedestrian|pier/.test(l.id)).map((l) => l.id));
 }
@@ -403,6 +609,9 @@ function setVectorStyle(url) {
   map.once("style.load", () => {
     baseLayerIds = nextIds;
     findBaseLayers(nextIds);
+    // Anything that changed while the style was loading had no map to draw on.
+    drawPlaces();
+    drawTracks();
     applyBase();
   });
 }
@@ -427,7 +636,8 @@ function applyBase() {
   if (currentBasemap !== raster) setBasemap(raster);
   for (const id of Object.keys(OVERLAYS)) setOverlay(id, b[id]);
   for (const id of new Set([...baseLabels, ...baseRoads])) {
-    const shown = (b.labels || !baseLabels.includes(id)) && (b.roads || !baseRoads.has(id));
+    const shown = (b.labels || !baseLabels.includes(id)) && (b.roads || !baseRoads.has(id))
+      && !(trailMode && baseStops.includes(id));
     map.setLayoutProperty(id, "visibility", shown ? "visible" : "none");
   }
   map.setPaintProperty("fade", "fill-opacity", b.fade);
@@ -442,7 +652,7 @@ function textOn(hex) {
 function placesGeoJson(category) {
   return {
     type: "FeatureCollection",
-    features: hidden.has(category) ? [] : allPlaces().filter((p) => p.category === category).map((p) => ({
+    features: trailMode || hidden.has(category) ? [] : allPlaces().filter((p) => p.category === category).map((p) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [p.lon, p.lat] },
       properties: { id: p.id, name: p.name, color: colorOf(category) },
@@ -479,14 +689,18 @@ function byListOrder(list) {
   return [...list].sort((a, b) => rank.get(b.kind.name) - rank.get(a.kind.name));
 }
 
+const heatShown = () => trackView === "heat" && !trailMode;
+
 function drawTracks() {
+  drawStops(); // their distance to the trail depends on the tracks
   if (!map.getSource("tracks")) return;
-  const shown = tracks.filter((t) => !hidden.has(t.kind.name) && !t.plan);
+  const visible = trailMode ? (t) => isTrail(t) || runsOnTrail().has(t.id) : (t) => !hidden.has(t.kind.name);
+  const shown = tracks.filter((t) => !t.plan && visible(t));
   map.getSource("plans").setData({
     type: "FeatureCollection",
-    features: byListOrder(tracks.filter((t) => t.plan && !hidden.has(t.kind.name))).map(kindFeature),
+    features: byListOrder(tracks.filter((t) => t.plan && visible(t))).map(kindFeature),
   });
-  const heat = trackView === "heat";
+  const heat = heatShown();
   map.getSource("tracks").setData({
     type: "FeatureCollection",
     features: byListOrder(shown).map(kindFeature),
@@ -586,6 +800,8 @@ map.on("load", () => {
     layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11, "text-offset": [0, 0.9], "text-anchor": "top" },
     paint: { "text-color": "#6d5a43", "text-halo-color": "#fff", "text-halo-width": 1.2 } });
   drawPlaces();
+  addStopLayers();
+  drawStops();
   applyBase();
 });
 
@@ -601,20 +817,22 @@ const mineAt = (p) => map.queryRenderedFeatures(p, { layers: mineLayers() })[0]
 map.on("mousemove", (e) => {
   if (placing || draft) return;
   const line = map.getLayer("plans") && map.queryRenderedFeatures(near(e.point), { layers: trackLayers() }).length;
-  map.getCanvas().style.cursor = mineAt(e.point) || line || labelAt(e.point) ? "pointer" : "";
+  map.getCanvas().style.cursor = stopAt(e.point) || mineAt(e.point) || line || (!trailMode && labelAt(e.point)) ? "pointer" : "";
 });
 
 map.on("click", async (e) => {
   if (draft) { moveDraft(e.lngLat); return; }
   if (placing) { setPlacing(false); openForm({ lat: e.lngLat.lat, lon: e.lngLat.lng }); return; }
-  const mine = mineAt(e.point);
-  if (mine?.properties.cluster) {
+  const mine = mineAt(e.point), stop = stopAt(e.point);
+  if (stop) {
+    showStop(stop);
+  } else if (mine?.properties.cluster) {
     const zoom = await map.getSource(mine.source).getClusterExpansionZoom(mine.properties.cluster_id);
     map.easeTo({ center: mine.geometry.coordinates, zoom: zoom + 0.5 });
   } else if (mine) {
     showPlace(mine.properties.id);
   } else {
-    const label = labelAt(e.point);
+    const label = !trailMode && labelAt(e.point); // places added now wouldn't show until the mode is left
     if (label) showLabel(label, e.lngLat);
     else if (!showTracks(e)) popup?.remove();
   }
@@ -625,7 +843,7 @@ const ROUTE_LAYERS = ["plans", "plans-solid"];
 
 // Lines only count where they can be seen: in heatmap view my own tracks appear only up close.
 function trackLayers() {
-  const mine = trackView === "lines" || map.getZoom() >= 12 ? ["tracks"] : [];
+  const mine = !heatShown() || map.getZoom() >= 12 ? ["tracks"] : [];
   return [...mine, ...ROUTE_LAYERS].filter((l) => map.getLayer(l));
 }
 
@@ -1060,7 +1278,12 @@ function renderAll() { drawPlaces(); renderCategories(); renderList(); }
 
 $("baseBox").open = readJson(BASE_OPEN_KEY, false);
 $("baseBox").ontoggle = () => writeJson(BASE_OPEN_KEY, $("baseBox").open);
-const setBase = (change) => setDisplay({ base: { ...baseOptions(), ...change } });
+function setBase(change) {
+  if (!trailMode) { setDisplay({ base: { ...baseOptions(), ...change } }); return; }
+  trailBase = { ...trailBase, ...change };
+  writeJson(TRAIL_BASE_KEY, trailBase);
+  applyBase();
+}
 $("basemap").onchange = () => setBase({ map: $("basemap").value });
 for (const key of BASE_SWITCHES) $(`base-${key}`).onchange = (e) => setBase({ [key]: e.target.checked });
 $("baseFade").oninput = () => setBase({ fade: Number($("baseFade").value) });
@@ -1248,3 +1471,5 @@ renderBaseControls();
 renderCategories();
 renderTrackKinds();
 renderList();
+renderTrailMode();
+if (trailMode) loadStops();

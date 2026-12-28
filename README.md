@@ -10,6 +10,17 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
 - `sync.js`: Google sign-in and Firestore sync, sharing Svampkartan's Firebase project
 - Mushroom finds are a read-only layer, read from Svampkartan's `users/{uid}/spots` while signed in
 - Mushroom mode (the mushroom button) shows Svampkartan full screen inside this app, so one installed app does both
+- Skåneleden mode (the signpost button) turns the same map into a planning view for trail runs by public transport: the
+  Skåneleden route set, my runs that are at least partly on it, and train stations and bus stops. It keeps its own base
+  map choices, on that device only; leaving it brings back the map, position, ticked layers and styles as they were
+  - A run counts when it follows the trail for at least 300 m in one go, staying within 30 m of it (strays of up to 60 m are
+    forgiven), so just crossing the trail doesn't count. Only tracks of type Run are included, not hikes, walks or rides.
+    The rule is in `trail.js`
+  - Stations show at every useful zoom. Bus stops within 1 km of the trail show from zoom 10, the others from zoom 13. Click a
+    stop for its name and its straight-line distance to the trail
+  - Signed out, or without the route set, it shows the stops and says what's missing
+- `scripts/stops_for_app.py`: makes `skane-stops.json`, the stations and bus stops in and around Skåne, from OpenStreetMap
+  (through the Overpass service). The file is published with the app; run the script again now and then to refresh it
 - `strava.js`: fetches new activities from Strava into `users/{uid}/tracks`; the Strava app's secret and tokens are kept in the private `users/{uid}/settings/strava` document
 - `scripts/import_kmz.py`: converts a Google My Maps KMZ export to `private/adventure-places.json`, loaded with **Import JSON**
 - `scripts/import_tracks.py`: collects tracks from a Google Fusion Tables Takeout and a Strava export into `private/`, with `private/track-review.html` for reviewing them on a map (template: `scripts/track_review.html`)
@@ -26,4 +37,4 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
 
 To run it locally, serve this folder over HTTP, for example `python3 -m http.server`.
 
-Map data: [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, via [OpenFreeMap](https://openfreemap.org/).
+Map data: [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, via [OpenFreeMap](https://openfreemap.org/). `skane-stops.json` is also OpenStreetMap data, under the [Open Database License](https://opendatacommons.org/licenses/odbl/).
