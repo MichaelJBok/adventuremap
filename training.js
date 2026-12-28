@@ -6,7 +6,7 @@ const PLAN_WEEKS = [
   [5, 7, 14], [5, 8, 16], [6, 8, 18], [5, 7, 14], [6, 9, 20], [6, 10, 22], [5, 8, 16], [7, 10, 24], [6, 8, 18], [8, 12, 26],
   [6, 9, 20], [8, 12, 28], [6, 9, 20], [5, 7, 12],
 ];
-const RACE_WEEK = { 6: ["spin"], 4: ["light"], 3: ["easy", 5], 2: ["mid", 4], 0: ["race", RACE.km] }; // by days before the race
+const RACE_WEEK = { 6: ["spin"], 5: ["easy", 5], 4: ["light"], 2: ["mid", 4], 0: ["race", RACE.km] }; // by days before the race
 const SESSIONS = {
   heavy: { name: "Heavy lifting", about: "The main strength day: a few big lifts for the legs, back and core, with heavy sets of about 4–6 and good rests. Stop with a repetition or two in hand. In the week before the race week, do half the sets." },
   easy: { name: "Easy run", run: true, about: "Slow enough to talk in whole sentences." },
@@ -14,10 +14,10 @@ const SESSIONS = {
   mid: { name: "Midweek run", run: true, about: "A steady run, on hilly ground or trail when you can. Go easy in the lighter weeks." },
   rest: { name: "Rest", about: "A real day off." },
   long: { name: "Long run", run: true, about: "Slow, and on trail when you can. Walk the steep climbs, and practise with the shoes, food and drink you'll use in the race." },
-  spin: { name: "Spinning", about: "Loosens the legs after the long run, so keep most of it easy. Leave the hard intervals for another time of year." },
+  spin: { name: "Spinning", about: "Keep most of it easy, so it loosens the legs between the harder days. Leave the hard intervals for another time of year." },
   race: { name: "Race", run: true },
 };
-const USUAL_DAYS = ["spin", "heavy", "easy", "mid", "light", "long", "rest"]; // Monday to Sunday
+const USUAL_DAYS = ["easy", "heavy", "spin", "mid", "light", "long", "rest"]; // Monday to Sunday
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const LIFT_COLOR = "#8D6E63";
 const TRAINING_KEY = "adventuremap.training"; // { owner, days, done }: a copy of the account's, or what was entered signed out
