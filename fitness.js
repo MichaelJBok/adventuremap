@@ -174,7 +174,7 @@ function renderStats(sport) {
     : since ? periodsOf("year", lastYear, from).flatMap((y) => periodsOf(period, y)) : periodsOf(period, year);
   const figures = (name) => {
     const list = ofSport(name).filter(isDated), groups = groupBy(list, period);
-    return { sport: name, byMonth: groupBy(list, "month"), first: list.map(trackDate).sort()[0], rows: keys.map((key) => ({ key, sum: addUp(groups.get(key) ?? []) })),
+    return { sport: name, groups, byMonth: groupBy(list, "month"), first: list.map(trackDate).sort()[0], rows: keys.map((key) => ({ key, sum: addUp(groups.get(key) ?? []) })),
       shown: addUp(keys.flatMap((k) => groups.get(k) ?? [])) };
   };
   const charted = (paired ? Object.keys(SPORTS) : [sport]).map(figures);
@@ -194,7 +194,7 @@ function renderStats(sport) {
       <div><b>${paired ? "Runs and rides: " + m.name(sport).toLowerCase() : m.name(sport)} by ${period}, ${since ? `since ${SINCE}` : period === "year" ? "all years" : year}</b> ${paired ? "" : `<span class="fit-note">${m.unit(sport)}${sport === "Runs" ? ", faster is higher" : ""}</span>`}</div>
       ${charted.map(shownNote).join("")}
       <div class="chart" id="fitChart"></div>
-      <div class="switches">${paired && period === "month" ? `<label class="avg-switch"><input type="checkbox" id="fitAverages" data-f="averages"${fitView.averages ? " checked" : ""}> Show average lines</label>` : ""}
+      <div class="switches">${paired && period !== "year" ? `<label class="avg-switch"><input type="checkbox" id="fitAverages" data-f="averages"${fitView.averages ? " checked" : ""}> Show averages</label>` : ""}
         ${paired && weightLog().length ? `<label class="avg-switch"><input type="checkbox" id="fitWeight" data-f="weight"${fitView.weight ? " checked" : ""}> Show weight</label>` : ""}</div>
       ${period === "week" ? `<div class="fit-note">Whole weeks, Monday to Sunday, so the first and last can include days from the neighbouring year.</div>` : ""}
     </div>
@@ -313,18 +313,33 @@ function drawPeriodChart(charted, now, year) {
   };
   const monthsOf = (y) => periodsOf("month", y);
   const months = period === "month" ? rows.map((r) => r.key) : period === "week" ? monthsOf(year) : rows.flatMap((r) => monthsOf(r.key));
-  // Lines only by month: against a week's or a year's bars, a month's average would be off the scale.
-  const averages = charted.map((c) => monthly(c, months)), lines = fitView.averages && period === "month";
+  // One line for the whole span in the longer monthly view. A year by month or week shows each calendar month's own average instead.
+  const averages = charted.map((c) => monthly(c, months)), lines = fitView.averages && period === "month" && n > 12;
+  const seasonal = fitView.averages && period !== "year" && !lines;
+  const seasonOf = (key) => (period === "week" ? dateOf(dayNumber(key) + 3) : key).slice(5, 7); // a week's month is its Thursday's
+  // What each calendar month (or a week in it) has come to on average since SINCE, from whole periods only.
+  const usual = ({ sport, first, groups }) => {
+    const seasons = new Map();
+    for (const y of periodsOf("year", now.slice(0, 4), SINCE)) for (const key of periodsOf(period, y)) {
+      if (!first || key >= current || key < p.key(first)) continue;
+      const s = seasons.get(seasonOf(key)) ?? { n: 0, list: [] };
+      s.n++;
+      s.list.push(...(groups.get(key) ?? []));
+      seasons.set(seasonOf(key), s);
+    }
+    const values = new Map([...seasons].map(([month, s]) => [month, m.value(addUp(s.list), sport) / s.n]));
+    return rows.map((r) => values.get(seasonOf(r.key)) ?? 0);
+  };
   const said = charted.flatMap(({ sport }, i) => averages[i] === null ? [] : [`${sport.toLowerCase()} ${text(averages[i], sport)}`]);
   const weighed = new Map(); // the entries of each period
   if (fitView.weight) for (const w of weightLog()) weighed.set(p.key(w.date), [...(weighed.get(p.key(w.date)) ?? []), w.kg]);
   const kilos = rows.map(({ key }) => { const list = weighed.get(key); return list ? list.reduce((sum, kg) => sum + kg, 0) / list.length : null; });
-  const notes = [said.length && `${lines ? "Dashed lines: average" : "Average"} per full month, ${said.join(" · ")}`,
+  const notes = [seasonal && `Pale bars: ${period === "week" ? "average week in that month" : "average for that month"} since ${SINCE}`, said.length && `${lines ? "Dashed lines: average" : "Average"} per full month${n > 12 && period === "month" || period === "year" ? "" : ` in ${year}`}, ${said.join(" · ")}`,
     kilos.some((kg) => kg !== null) ? `Weight: average of the entries in each ${period}` : weighed.size && "No weight entries in this period"];
   drawBars($("fitChart"), { weights: kilos.some((kg) => kg !== null) ? kilos : null, ticks, empty, whole: m.whole, name: `Runs and rides: ${m.name().toLowerCase()} by ${period}`,
     points: rows.map(({ key }, i) => ({ x: (i + 0.5) / n, title: title(key), future: key > current && charted.every((c) => !c.rows[i].sum.n) })),
-    series: charted.map(({ sport, rows }, i) => ({ average: lines ? averages[i] : null,
-      aside: period === "year" ? rows.map((r) => { const v = monthly(charted[i], monthsOf(r.key)); return v ? `, ${text(v, sport)} a month` : ""; }) : null, name: sport, color: sportColor(sport), unit: m.unit(sport), values: rows.map((r) => m.value(r.sum, sport)), text: (v) => text(v, sport) })),
+    series: charted.map(({ sport, rows }, i) => ({ average: lines ? averages[i] : null, usual: seasonal ? usual(charted[i]) : null,
+      aside: seasonal ? usual(charted[i]).map((v) => v ? `, average ${text(v, sport)}` : "") : period === "year" ? rows.map((r) => { const v = monthly(charted[i], monthsOf(r.key)); return v ? `, ${text(v, sport)} a month` : ""; }) : null, name: sport, color: sportColor(sport), unit: m.unit(sport), values: rows.map((r) => m.value(r.sum, sport)), text: (v) => text(v, sport) })),
     note: notes.filter(Boolean).join(". ") });
 }
 
@@ -347,8 +362,8 @@ function drawBars(box, { points, series, weights, ticks, whole, note, empty, nam
   const width = Math.max(260, box.clientWidth), height = (width < 500 ? 200 : 260) + band;
   const left = 40, right = 40, top = 8 + band, bottom = 22, plot = width - left - right, base = height - bottom;
   const X = (x) => left + x * plot;
-  const steps = series.map(({ values }) => {
-    const rough = Math.max(...values) / BAR_STEPS || 1, power = 10 ** Math.floor(Math.log10(rough));
+  const steps = series.map(({ values, usual }) => {
+    const rough = Math.max(...values, ...(usual ?? [])) / BAR_STEPS || 1, power = 10 ** Math.floor(Math.log10(rough));
     const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => s * power >= rough * 0.999) * power;
     return whole ? Math.ceil(step - 1e-9) : step;
   });
@@ -366,20 +381,23 @@ function drawBars(box, { points, series, weights, ticks, whole, note, empty, nam
     const y = base - average / (steps[s] * BAR_STEPS) * (base - top);
     svg += `<line class="average" x1="${left}" x2="${width - right}" y1="${y}" y2="${y}" stroke="${esc(color)}" stroke-opacity="0.85" stroke-dasharray="4 4"/>`;
   });
-  const slot = plot / points.length, gap = slot > 12 ? 2 : 0.5, w = Math.max(1, Math.min(24, (slot * 0.8 - gap) / 2));
-  series.forEach(({ values, color }, s) => values.forEach((value, i) => {
+  const slot = plot / points.length, gap = slot > 12 ? 2 : 0.5, room = Math.max(1, Math.min(24, (slot * (series[0].usual ? 0.9 : 0.8) - gap) / 2));
+  const w = series[0].usual ? Math.max(1, room * 0.6) : room; // narrower in front of the pale bars, which fill the room
+  const drawAll = (list, s, w, look) => list.forEach((value, i) => {
     if (!value) return;
-    const x = X(points[i].x) + (s ? gap / 2 : -gap / 2 - w), y = Math.min(base - value / (steps[s] * BAR_STEPS) * (base - top), base - 1), r = Math.min(4, w / 2, base - y);
-    svg += `<path data-i="${i}" fill="${esc(color)}" d="M${x} ${base}V${y + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${base}z"/>`;
-  }));
+    const x = X(points[i].x) + (s ? 1 : -1) * (gap + room) / 2 - w / 2, y = Math.min(base - value / (steps[s] * BAR_STEPS) * (base - top), base - 1), r = Math.min(4, w / 2, base - y);
+    svg += `<path ${look(i)} d="M${x} ${base}V${y + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${base}z"/>`;
+  });
+  series.forEach(({ usual, color }, s) => { if (usual) drawAll(usual, s, room, () => `class="usual" fill="${esc(color)}" fill-opacity="0.25"`); });
+  series.forEach(({ values, color }, s) => drawAll(values, s, w, (i) => `data-i="${i}" fill="${esc(color)}"`));
   const swatch = (s) => `<i style="background:${esc(s.color)}"></i>`;
   box.innerHTML = `<div class="axis-names">${weights ? `<span class="whole">${swatch({ color: WEIGHT_COLOR })}Weight, kg (line at the top)</span>` : ""}${series.map((s, i) => `<span>${swatch(s)}${s.name}, ${s.unit} (${i ? "right" : "left"} axis)</span>`).join("")}</div>
     <div class="plot">${chartSvg(width, height, svg, `${name}. ${points.length} periods, from ${points[0].title} to ${points.at(-1).title}.`)}
     <div class="chart-tip" role="status" hidden></div></div>${note ? `<div class="fit-note">${esc(note)}</div>` : ""}`;
   const plotBox = box.querySelector(".plot");
-  readChart(plotBox, { points, width, left, right, beside: w + 8, skip: (p) => p.future, show: (i, tip) => {
+  readChart(plotBox, { points, width, left, right, beside: room + 8, skip: (p) => p.future && !series.some((s) => s.usual), show: (i, tip) => {
     plotBox.querySelectorAll("path[data-i]").forEach((b) => { b.style.opacity = i >= 0 && Number(b.dataset.i) !== i ? 0.45 : ""; });
-    if (i >= 0) tip.innerHTML = series.map((s) => `<strong>${swatch(s)}${s.name}: ${s.values[i] ? esc(s.text(s.values[i])) + (s.aside?.[i] ? `<span>${esc(s.aside[i])}</span>` : "") : "none"}</strong>`).join("")
+    if (i >= 0) tip.innerHTML = series.map((s) => `<strong>${swatch(s)}${s.name}: ${s.values[i] ? esc(s.text(s.values[i])) : points[i].future ? "–" : "none"}${s.aside?.[i] ? `<span>${esc(s.aside[i])}</span>` : ""}</strong>`).join("")
       + (weights && weights[i] !== null ? `<strong>${swatch({ color: WEIGHT_COLOR })}Weight: ${kgText(weights[i])}</strong>` : "") + esc(points[i].title);
   } });
 }

@@ -25,8 +25,9 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
     chart and a table, with this week, month and year compared to earlier, and personal bests
   - The bar charts show runs and rides side by side, each on its own axis (runs left, rides right), so compare bar heights within a
     sport, not between them. Pace and speed are line charts of one sport at a time
-  - The Month and Year views can show everything since 2020 (`SINCE`) instead of one year or all years. Averages are always per full
-    month: dashed lines on the monthly bars, which can be switched off, and figures under the other views (and for each year on tapping it)
+  - The Month and Year views can show everything since 2020 (`SINCE`) instead of one year or all years. One year by month has a pale
+    bar behind each month with that calendar month's average since 2020; by week, it's the average week in that month. Only finished
+    months and weeks count. The average per month over the whole span is given under every chart, and as dashed lines since 2020
   - With weights in the log, the bar charts also show them as a line along the top: the average of the entries in each week, month or year
   - Figures come only from the tracks in the app that have that sport's type. Route sets, deleted tracks and "Other tracks" aren't
     counted, and indoor sessions aren't stored here at all, so totals can be lower than in Suunto or Strava
