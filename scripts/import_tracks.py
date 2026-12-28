@@ -255,7 +255,7 @@ def gpx_points(text):
 
 
 def read_strava(path):
-    """Each activity keeps Strava's id, so a later export or a live sync can't add it twice."""
+    """Each activity keeps Strava's id, so a later export can't add it twice."""
     tracks, skipped = [], 0
     with zipfile.ZipFile(path) as z, z.open("activities.csv") as f:
         for row in csv.DictReader(line.decode("utf-8") for line in f):

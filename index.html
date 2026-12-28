@@ -204,19 +204,6 @@
     </div>
     <ul id="trackList" class="cat-list"></ul>
     </div>
-    <form id="stravaSetup" hidden>
-      <p class="hint">Create an API app at strava.com/settings/api with the callback domain <b>michaeljbok.github.io</b>, then paste its details here. They stay private to your account.</p>
-      <label for="sClientId">Client ID</label>
-      <input id="sClientId" inputmode="numeric" autocomplete="off" required>
-      <label for="sClientSecret">Client Secret</label>
-      <input id="sClientSecret" type="password" autocomplete="off" required>
-      <div class="row"><button type="submit" class="primary">Connect to Strava</button></div>
-    </form>
-    <div class="row" id="stravaActions" hidden>
-      <button type="button" id="stravaSync">Sync now</button>
-      <button type="button" id="stravaDisconnect">Disconnect</button>
-    </div>
-    <p class="hint" id="stravaStatus" aria-live="polite" style="margin-top:8px"></p>
 
     <div class="usual-map">
     <h2>My places</h2>
@@ -253,13 +240,12 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <!-- Change ?v= on every release so browsers load the new scripts together with this page. -->
-<script src="trail.js?v=20261228f"></script>
-<script src="app.js?v=20261228f"></script>
+<script src="trail.js?v=20261228g"></script>
+<script src="app.js?v=20261228g"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="trackfiles.js?v=20261228f"></script>
-<script src="strava.js?v=20261228f"></script>
-<script src="sync.js?v=20261228f"></script>
+<script src="trackfiles.js?v=20261228g"></script>
+<script src="sync.js?v=20261228g"></script>
 </body>
 </html>

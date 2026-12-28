@@ -5,7 +5,7 @@ Reads the export's workouts/*.gpx and compares them with private/strava-tracks.j
 Writes private/suunto-tracks.json with only the missing workouts, loaded with "Import JSON or GPX" while signed in,
 and private/suunto-missing.txt listing them. A workout counts as already there when a Strava track has the same day
 and a distance within 3%, the same rule the app uses on import, so importing never adds an outing twice. Workouts
-after the newest Strava track are left out, since the live Strava sync and Suunto sharing bring those in.
+after the newest Strava track are left out, since sharing from the Suunto app brings those in.
 """
 import datetime
 import json
@@ -88,7 +88,7 @@ def main():
             workouts[w["id"]] = w
         elif w["distance"] > workouts[w["id"]]["distance"]:
             workouts[w["id"]] = w
-    # Workouts after the Strava export are left to the app's live Strava sync and Suunto sharing.
+    # Workouts after the Strava export are left to sharing from the Suunto app.
     newest = max(t["date"] for t in strava)
     later = [w for w in workouts.values() if w["date"] > newest]
     missing, near = [], []

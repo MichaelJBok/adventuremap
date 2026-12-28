@@ -2,7 +2,7 @@
 
 Usage:  python3 scripts/strava_tracks_for_app.py "<Strava export.zip>"
 Writes private/strava-tracks.json, which you load with "Import JSON or GPX" while signed in.
-Each track keeps Strava's id, so importing a newer export, or a live sync, never adds it twice. Importing
+Each track keeps Strava's id, so importing a newer export never adds it twice. Importing
 again also fills in details that tracks already in the account lack, such as moving time and notes.
 """
 import json

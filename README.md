@@ -21,7 +21,6 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
   - Signed out, or without the route set, it shows the stops and says what's missing
 - `scripts/stops_for_app.py`: makes `skane-stops.json`, the stations and bus stops in and around Skåne, from OpenStreetMap
   (through the Overpass service). The file is published with the app; run the script again now and then to refresh it
-- `strava.js`: fetches new activities from Strava into `users/{uid}/tracks`; the Strava app's secret and tokens are kept in the private `users/{uid}/settings/strava` document
 - `scripts/import_kmz.py`: converts a Google My Maps KMZ export to `private/adventure-places.json`, loaded with **Import JSON**
 - `scripts/import_tracks.py`: collects tracks from a Google Fusion Tables Takeout and a Strava export into `private/`, with `private/track-review.html` for reviewing them on a map (template: `scripts/track_review.html`)
 - `scripts/early_tracks_for_app.py`: turns `private/early-tracks.json` (or the review page's kept tracks) into `private/early-app-tracks.json` for import, leaving out Strava copies, fragments and drives

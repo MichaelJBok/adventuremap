@@ -73,7 +73,6 @@ const UPLOADED_KEY = "adventuremap.uploadedTo"; // accounts this device has alre
         places = [];
         saveLocal(); setMushrooms([]); setTracks([]);
       }
-      renderStrava(null, false);
       accountReady(false);
       setStatus("");
       return;
@@ -112,7 +111,11 @@ const UPLOADED_KEY = "adventuremap.uploadedTo"; // accounts this device has alre
     }
 
     setStatus("Loading your places…");
-    unsubscribers.push(startStrava(db, db.collection("users").doc(user.uid)));
+    let tracksLoaded = false;
+    unsubscribers.push(db.collection("users").doc(user.uid).collection("tracks").onSnapshot((snap) => {
+      setTracks(snap.docs.map((d) => d.data()));
+      if (!tracksLoaded) { tracksLoaded = true; accountReady(true); } // shared files can be stored now
+    }, showError));
 
     // Mushroom finds are read straight from Svampkartan's collection, so new finds appear here too.
     const finds = db.collection("users").doc(user.uid).collection("spots");

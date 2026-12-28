@@ -161,8 +161,8 @@ const allKinds = () => [...TRACK_KINDS, ...planKinds.values()];
 const trackKind = (t) => t.plan ? planKind(t.plan)
   : TRACK_KINDS.find((k) => k.sports?.includes(t.sportType)) ?? TRACK_KINDS.at(-1);
 
-// Live Strava syncs store one line; imported tracks can be several, split where the GPS lost signal.
-// Every id ever stored, deleted ones included, so imports and syncs only ever add what's new.
+// Tracks from the former live Strava sync hold one line; imported ones can be several, split where the GPS lost signal.
+// Every id ever stored, deleted ones included, so imports only ever add what's new.
 let knownTrackIds = new Set();
 
 function setTracks(list) {
@@ -1279,7 +1279,7 @@ function validDisplay(d) {
 }
 
 // One file holds everything this app keeps: places, tracks (route sets included), deleted tracks' ids so they stay
-// deleted, and the map's display settings. Mushroom finds belong to Svampkartan and Strava's keys stay private.
+// deleted, and the map's display settings. Mushroom finds belong to Svampkartan.
 $("exportBtn").onclick = () => {
   const live = new Set(tracks.map((t) => t.id));
   const backup = {
