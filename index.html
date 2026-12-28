@@ -132,6 +132,13 @@
   .card strong { display:block; font-size:24px; line-height:1.25; font-weight:600; }
   .card small, .fit-note { color:var(--muted); font-size:12px; }
   .card small { display:block; }
+  .sums { display:grid; gap:8px; margin-top:6px; }
+  .sum { border-left:5px solid var(--c); border-radius:4px; padding:5px 9px; background:color-mix(in srgb, var(--c) 14%, #fff); }
+  .sum small { color:var(--fg); }
+  .halves { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:10px; align-items:start; }
+  .halves h3 { margin:0 0 6px; font-size:14px; }
+  .table-scroll { overflow-x:auto; }
+  .fit-table th.sport { text-align:center; }
   .fit-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:18px 0 10px; }
   .fit-tools select { width:auto; min-height:42px; }
   .fit-tools .step { display:flex; align-items:center; gap:4px; font-weight:600; }
@@ -143,7 +150,7 @@
   .avg-switch input { width:auto; margin:0; }
   .axis-names { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; font-size:12px; color:var(--muted); }
   .axis-names .whole { flex-basis:100%; }
-  .axis-names i, .chart-tip i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
+  .swatch { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
   .chart svg { display:block; width:100%; touch-action:pan-y; }
   .chart text { font:11px -apple-system, system-ui, sans-serif; fill:var(--muted); font-variant-numeric:tabular-nums; }
   .chart svg:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -193,6 +200,11 @@
 
   @media (max-width: 700px) {
     .tiles { gap:6px; }
+    .tiles.both { grid-template-columns:1fr; }
+    .sums { grid-template-columns:1fr 1fr; }
+    .halves { gap:8px; }
+    .halves .bests li { grid-template-columns:1fr; padding:8px 10px; }
+    .halves .bests strong { text-align:left; }
     .fit-head .seg { width:100%; }
     .fit-head .seg button { flex:1; }
     .fit-table th, .fit-table td { padding:6px; }
@@ -344,14 +356,14 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <!-- Change ?v= on every release so browsers load the new scripts together with this page. -->
-<script src="trail.js?v=20261228r"></script>
-<script src="app.js?v=20261228r"></script>
+<script src="trail.js?v=20261228s"></script>
+<script src="app.js?v=20261228s"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="trackfiles.js?v=20261228r"></script>
-<script src="training.js?v=20261228r"></script>
-<script src="fitness.js?v=20261228r"></script>
-<script src="sync.js?v=20261228r"></script>
+<script src="trackfiles.js?v=20261228s"></script>
+<script src="training.js?v=20261228s"></script>
+<script src="fitness.js?v=20261228s"></script>
+<script src="sync.js?v=20261228s"></script>
 </body>
 </html>

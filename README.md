@@ -19,12 +19,12 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
   - Stations show at every useful zoom. Bus stops within 1 km of the trail show from zoom 10, the others from zoom 13. Click a
     stop for its name and its straight-line distance to the trail
   - Signed out, or without the route set, it shows the stops and says what's missing
-- Fitness mode (the chart button in the side menu, `fitness.js`) opens a page over the map with figures for runs, figures for rides,
+- Fitness mode (the chart button in the side menu, `fitness.js`) opens a page over the map with figures for runs and rides,
   a weight log and a training calendar. The map waits unchanged underneath; the back button returns to it
-  - Runs and rides each show distance, number of outings, moving time and average pace (speed for rides) by week, month or year, as a
-    chart and a table, with this week, month and year compared to earlier, and personal bests
+  - Runs and rides share one page, told apart by their map colours: distance, number of outings, moving time and average pace (speed
+    for rides) by week, month or year, as a chart and a table, with this week, month and year compared to earlier, and personal bests
   - The bar charts show runs and rides side by side, each on its own axis (runs left, rides right), so compare bar heights within a
-    sport, not between them. Pace and speed are line charts of one sport at a time
+    sport, not between them. Pace and speed have a line chart each
   - The Month and Year views can show everything since 2020 (`SINCE`) instead of one year or all years. One year by month has a pale
     bar behind each month with that calendar month's average since 2020; by week, it's the average week in that month. Only finished
     months and weeks count. The average per month over the whole span is given under every chart, and as dashed lines since 2020

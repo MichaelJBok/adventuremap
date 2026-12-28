@@ -10,7 +10,8 @@ const WEIGHT_COLOR = "#37474F"; // a grey, to stand apart from whatever colours 
 const DAY = 86400000;
 const SINCE = "2020"; // the first year of the longer view
 
-let fitView = { tab: "Runs", period: "month", measure: "distance", range: "365", since: false, averages: true, weight: true, ...readJson(FITNESS_VIEW_KEY, {}) };
+let fitView = { tab: "Activity", period: "month", measure: "distance", range: "365", since: false, averages: true, weight: true, ...readJson(FITNESS_VIEW_KEY, {}) };
+if (["Runs", "Rides"].includes(fitView.tab)) fitView.tab = "Activity"; // remembered from when each had a tab
 let fitYear = null; // the year shown by week or month; null for the current one
 let fitTableOpen = false;
 
@@ -89,7 +90,7 @@ const MEASURES = {
   distance: { name: () => "Distance", value: (s) => s.metres / 1000, text: (v) => kmText(v * 1000), unit: () => "km", steps: null },
   count: { name: () => "Outings", value: (s) => s.n, text: (v, sport) => v % 1 ? `${number(v, 1)} ${SPORTS[sport].many}` : countText(v, sport), unit: () => "outings", steps: null, whole: true },
   time: { name: () => "Moving time", value: (s) => s.seconds / 3600, text: (v) => timeText(v * 3600), unit: () => "hours", steps: null },
-  rate: { name: (sport) => SPORTS[sport].pace, value: rateOf, text: rateText, unit: (sport) => SPORTS[sport].unit },
+  rate: { name: () => "Pace and speed", value: rateOf, text: rateText, unit: (sport) => SPORTS[sport].unit },
 };
 
 // --- Entering and leaving ---
@@ -117,7 +118,7 @@ function showFitness() {
   if (!fitnessMode) return;
   if (!$("fitBody")) {
     $("fitness").innerHTML = `<div class="fit-head"><button type="button" id="fitBack">← Map</button><h1>Fitness</h1>
-      <div class="seg" role="group" aria-label="Show">${["Runs", "Rides", "Weight", "Training"].map((t) => `<button type="button" data-tab="${t}">${t}</button>`).join("")}</div></div>
+      <div class="seg" role="group" aria-label="Show">${[["Activity", "Runs and rides"], ["Weight", "Weight"], ["Training", "Training"]].map(([t, name]) => `<button type="button" data-tab="${t}">${name}</button>`).join("")}</div></div>
       <div id="fitBody"></div>`;
     $("fitBack").onclick = () => setFitnessMode(false);
     $("fitness").querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => { setFitView({ tab: b.dataset.tab }); $("fitness").scrollTop = 0; }; });
@@ -141,7 +142,7 @@ function renderFitness() {
   if (!fitnessMode || !$("fitBody")) return;
   if (fitView.tab === "Weight") { renderWeights(); return; }
   const page = $("fitness"), scroll = page.scrollTop, focused = document.activeElement?.dataset?.f;
-  if (fitView.tab === "Training") renderTraining(); else renderStats(fitView.tab);
+  if (fitView.tab === "Training") renderTraining(); else renderStats();
   page.scrollTop = scroll;
   if (focused) page.querySelector(`[data-f="${focused}"]`)?.focus({ preventScroll: true });
 }
@@ -150,61 +151,59 @@ const segmented = (name, options, chosen) => `<div class="seg" role="group" aria
   `<button type="button" data-f="${name}-${value}" data-${name}="${value}" aria-pressed="${value === chosen}">${text}</button>`).join("")}</div>`;
 
 // --- Runs and rides ---
-function renderStats(sport) {
-  const words = SPORTS[sport];
-  const all = ofSport(sport), dated = all.filter(isDated);
-  if (!all.length) {
+const BOTH = Object.keys(SPORTS);
+const swatch = (color) => `<i class="swatch" style="background:${esc(color)}"></i>`;
+
+function renderStats() {
+  const now = today(), thisYear = now.slice(0, 4);
+  const sports = BOTH.map((sport) => {
+    const all = ofSport(sport), dated = all.filter(isDated);
+    return { sport, all, dated, dates: dated.map(trackDate).sort() };
+  });
+  if (!sports.some((s) => s.all.length)) {
     $("fitBody").innerHTML = `<p role="status">${cloud
-      ? (knownTrackIds.size ? `No ${words.many} among your tracks yet.` : "Loading your tracks…")
-      : `Sign in on the map's side menu to see your ${words.many}.`}</p>`;
+      ? (knownTrackIds.size ? "No runs or rides among your tracks yet." : "Loading your tracks…")
+      : "Sign in on the map's side menu to see your runs and rides."}</p>`;
     return;
   }
-  const now = today(), thisYear = now.slice(0, 4);
-  const dates = dated.map(trackDate).sort();
   const { period, measure } = fitView;
-  // Pace and speed run opposite ways, so those stay one sport at a time; the bars show runs and rides together.
-  const paired = measure !== "rate";
-  const chartDates = paired ? Object.keys(SPORTS).flatMap((s) => ofSport(s).filter(isDated).map(trackDate)).sort() : dates;
-  const firstYear = chartDates[0]?.slice(0, 4) ?? thisYear;
-  const lastYear = chartDates.at(-1) > now ? chartDates.at(-1).slice(0, 4) : thisYear;
+  const paired = measure !== "rate"; // pace and speed get a line chart each, as they run opposite ways
+  const dates = sports.flatMap((s) => s.dates).sort();
+  const firstYear = dates[0]?.slice(0, 4) ?? thisYear;
+  const lastYear = dates.at(-1) > now ? dates.at(-1).slice(0, 4) : thisYear;
   const year = period === "year" || !fitYear ? thisYear : fitYear < firstYear ? firstYear : fitYear;
   const since = fitView.since && period !== "week"; // that many weeks wouldn't fit
   const from = firstYear > SINCE ? firstYear : SINCE;
   const keys = period === "year" ? periodsOf(period, lastYear, since ? from : firstYear)
     : since ? periodsOf("year", lastYear, from).flatMap((y) => periodsOf(period, y)) : periodsOf(period, year);
-  const figures = (name) => {
-    const list = ofSport(name).filter(isDated), groups = groupBy(list, period);
-    return { sport: name, groups, byMonth: groupBy(list, "month"), first: list.map(trackDate).sort()[0], rows: keys.map((key) => ({ key, sum: addUp(groups.get(key) ?? []) })),
+  const charted = sports.map(({ sport, dated, dates }) => {
+    const groups = groupBy(dated, period);
+    return { sport, groups, byMonth: groupBy(dated, "month"), first: dates[0], rows: keys.map((key) => ({ key, sum: addUp(groups.get(key) ?? []) })),
       shown: addUp(keys.flatMap((k) => groups.get(k) ?? [])) };
-  };
-  const charted = (paired ? Object.keys(SPORTS) : [sport]).map(figures);
-  const { rows } = charted.find((c) => c.sport === sport);
+  });
   const m = MEASURES[measure];
 
-  $("fitBody").innerHTML = `<div class="tiles">${summaryTiles(dated, sport, now)}</div>
+  $("fitBody").innerHTML = `<div class="tiles both">${summaryTiles(sports, now)}</div>
     <div class="fit-tools">
       ${segmented("period", Object.entries(PERIODS).map(([k, p]) => [k, p.name]), period)}
       ${period === "week" ? "" : segmented("since", [["no", period === "year" ? "All years" : "One year"], ["yes", `Since ${SINCE}`]], since ? "yes" : "no")}
       ${period === "year" || since ? "" : `<span class="step"><button type="button" data-f="back" data-step="-1" aria-label="Previous year"${year <= firstYear ? " disabled" : ""}>‹</button>
         <span>${year}</span><button type="button" data-f="forward" data-step="1" aria-label="Next year"${year >= lastYear ? " disabled" : ""}>›</button></span>`}
       <select data-f="measure" id="fitMeasure" aria-label="Figure to show">${Object.entries(MEASURES).map(([k, x]) =>
-        `<option value="${k}"${k === measure ? " selected" : ""}>${x.name(sport)}</option>`).join("")}</select>
+        `<option value="${k}"${k === measure ? " selected" : ""}>${x.name()}</option>`).join("")}</select>
     </div>
     <div class="card">
-      <div><b>${paired ? "Runs and rides: " + m.name(sport).toLowerCase() : m.name(sport)} by ${period}, ${since ? `since ${SINCE}` : period === "year" ? "all years" : year}</b> ${paired ? "" : `<span class="fit-note">${m.unit(sport)}${sport === "Runs" ? ", faster is higher" : ""}</span>`}</div>
+      <div><b>Runs and rides: ${m.name().toLowerCase()} by ${period}, ${since ? `since ${SINCE}` : period === "year" ? "all years" : year}</b></div>
       ${charted.map(shownNote).join("")}
       <div class="chart" id="fitChart"></div>
       <div class="switches">${paired && period !== "year" ? `<label class="avg-switch"><input type="checkbox" id="fitAverages" data-f="averages"${fitView.averages ? " checked" : ""}> Show averages</label>` : ""}
         ${paired && weightLog().length ? `<label class="avg-switch"><input type="checkbox" id="fitWeight" data-f="weight"${fitView.weight ? " checked" : ""}> Show weight</label>` : ""}</div>
       ${period === "week" ? `<div class="fit-note">Whole weeks, Monday to Sunday, so the first and last can include days from the neighbouring year.</div>` : ""}
     </div>
-    <details id="fitTable"${fitTableOpen ? " open" : ""}><summary>Show ${words.many} as a table</summary>
-      <table class="fit-table"><thead><tr><th>${PERIODS[period].name}</th><th>km</th><th>${sport}</th><th>Time, h:min</th><th>${words.unit}</th></tr></thead>
-      <tbody>${rows.filter((r) => r.sum.n).reverse().map(({ key, sum }) => `<tr><td>${period === "week" ? niceDate(key) : PERIODS[period].label(key)}</td><td>${kmText(sum.metres).replace(" km", "")}</td><td>${number(sum.n)}</td>
-        <td>${sum.timed ? minSec(sum.seconds / 60) + (sum.timed < sum.n ? "*" : "") : "–"}</td><td>${rateText(rateOf(sum, sport), sport).replace(` ${words.unit}`, "")}${sum.timed && sum.timed < sum.n ? "*" : ""}</td></tr>`).join("")}</tbody></table>
-      ${rows.some((r) => r.sum.timed && r.sum.timed < r.sum.n) ? `<p class="fit-note">* From only some of the ${words.many}; the others have no usable moving time.</p>` : ""}</details>
-    <h2>Personal bests</h2><ul class="bests">${bestsHtml(all, dated, sport)}</ul>
-    <h2>What this is based on</h2><ul class="fit-basis">${basisHtml(all, dated, dates, sport)}</ul>`;
+    <details id="fitTable"${fitTableOpen ? " open" : ""}><summary>Show as a table</summary>${tableHtml(charted, keys)}</details>
+    <h2>Personal bests</h2><div class="halves">${sports.map((s) => `<section><h3>${swatch(sportColor(s.sport))}${s.sport}</h3>
+      <ul class="bests">${bestsHtml(s) || `<li><span>No ${SPORTS[s.sport].many} yet</span></li>`}</ul></section>`).join("")}</div>
+    <h2>What this is based on</h2><ul class="fit-basis">${basisHtml(sports)}</ul>`;
 
   drawPeriodChart(charted, now, year);
   const body = $("fitBody");
@@ -224,23 +223,45 @@ function renderStats(sport) {
 }
 
 // The totals behind the chart, for one sport.
-const shownNote = ({ sport, shown }) => `<div class="fit-note">${countText(shown.n, sport)} · ${kmText(shown.metres)}${shown.timed ? ` · ${timeText(shown.seconds)} moving · ${rateText(rateOf(shown, sport), sport)}` : ""}${shown.n && !shown.timed ? " · no usable moving time" : shown.timed < shown.n ? ` (time and ${sport === "Rides" ? "speed" : "pace"} from ${number(shown.timed)} of them)` : ""}</div>`;
+const shownNote = ({ sport, shown }) => `<div class="fit-note">${swatch(sportColor(sport))}${countText(shown.n, sport)} · ${kmText(shown.metres)}${shown.timed ? ` · ${timeText(shown.seconds)} moving · ${rateText(rateOf(shown, sport), sport)}` : ""}${shown.n && !shown.timed ? " · no usable moving time" : shown.timed < shown.n ? ` (time and ${sport === "Rides" ? "speed" : "pace"} from ${number(shown.timed)} of them)` : ""}</div>`;
 
-function summaryTiles(dated, sport, now) {
-  const between = (from, to) => addUp(dated.filter((t) => trackDate(t) >= from && trackDate(t) <= to));
+function tableHtml(charted, keys) {
+  const { period } = fitView;
+  const cells = (sum, sport) => {
+    if (!sum.n) return `<td></td><td></td><td></td><td></td>`;
+    const some = sum.timed && sum.timed < sum.n ? "*" : "";
+    return `<td>${kmText(sum.metres).replace(" km", "")}</td><td>${number(sum.n)}</td><td>${sum.timed ? minSec(sum.seconds / 60) + some : "–"}</td>
+      <td>${rateText(rateOf(sum, sport), sport).replace(` ${SPORTS[sport].unit}`, "")}${some}</td>`;
+  };
+  const body = keys.map((key, i) => ({ key, sums: charted.map((c) => c.rows[i].sum) })).filter((r) => r.sums.some((sum) => sum.n)).reverse();
+  return `<div class="table-scroll"><table class="fit-table"><thead>
+      <tr><th></th>${charted.map((c) => `<th colspan="4" class="sport">${swatch(sportColor(c.sport))}${c.sport}</th>`).join("")}</tr>
+      <tr><th>${PERIODS[period].name}</th>${charted.map((c) => `<th>km</th><th>Outings</th><th>Time, h:min</th><th>${SPORTS[c.sport].unit}</th>`).join("")}</tr></thead>
+    <tbody>${body.map(({ key, sums }) => `<tr><td>${period === "week" ? niceDate(key) : PERIODS[period].label(key)}</td>${sums.map((sum, i) => cells(sum, charted[i].sport)).join("")}</tr>`).join("")}</tbody></table></div>
+    ${body.some((r) => r.sums.some((sum) => sum.timed && sum.timed < sum.n)) ? `<p class="fit-note">* From only some of the outings; the others have no usable moving time.</p>` : ""}`;
+}
+
+// This week, month and year, each with runs and rides in their own colours.
+function summaryTiles(sports, now) {
+  const between = (list, from, to) => addUp(list.filter((t) => trackDate(t) >= from && trackDate(t) <= to));
   const week = mondayOf(now), month = now.slice(0, 7);
   const lastMonth = dateOf(dayNumber(`${month}-01`) - 1).slice(0, 7);
   const before = `${Number(now.slice(0, 4)) - 1}`;
-  const tile = (name, sum, compare) => `<div class="card"><small>${name}</small><strong>${kmText(sum.metres)}</strong>
-    <small>${countText(sum.n, sport)}${sum.timed ? ` · ${rateText(rateOf(sum, sport), sport)}` : ""}</small><small>${compare}</small></div>`;
-  return tile("This week", between(week, now), `Last week ${kmText(between(dateOf(dayNumber(week) - 7), dateOf(dayNumber(week) - 1)).metres)}`)
-    + tile("This month", between(`${month}-01`, now), `Last month ${kmText(between(`${lastMonth}-01`, `${lastMonth}-31`).metres)}`)
-    + tile("This year", between(`${now.slice(0, 4)}-01-01`, now), `By this date in ${before} ${kmText(between(`${before}-01-01`, `${before}${now.slice(4)}`).metres)}`);
+  return [
+    ["This week", [week, now], "Last week", [dateOf(dayNumber(week) - 7), dateOf(dayNumber(week) - 1)]],
+    ["This month", [`${month}-01`, now], "Last month", [`${lastMonth}-01`, `${lastMonth}-31`]],
+    ["This year", [`${now.slice(0, 4)}-01-01`, now], `By this date in ${before}`, [`${before}-01-01`, `${before}${now.slice(4)}`]],
+  ].map(([name, span, earlier, earlierSpan]) => `<div class="card"><small>${name}</small><div class="sums">${sports.map(({ sport, dated }) => {
+    const sum = between(dated, ...span);
+    return `<div class="sum" style="--c:${esc(sportColor(sport))}"><strong>${kmText(sum.metres)}</strong>
+      <small>${countText(sum.n, sport)}${sum.timed ? ` · ${rateText(rateOf(sum, sport), sport)}` : ""}</small>
+      <small>${earlier} ${kmText(between(dated, ...earlierSpan).metres)}</small></div>`;
+  }).join("")}</div></div>`).join("");
 }
 
 const trackLink = (t) => `<button type="button" class="link" data-track="${esc(t.id)}">${esc(t.name || "Untitled")}</button>, ${isDated(t) ? niceDate(trackDate(t)) : "date unknown"}`;
 
-function bestsHtml(all, dated, sport) {
+function bestsHtml({ sport, all, dated }) {
   const words = SPORTS[sport];
   const top = (list, score) => list.reduce((best, x) => best === null || score(x) > score(best) ? x : best, null);
   const row = (name, value, detail) => `<li><span>${name}</span><strong>${value}</strong><small>${detail}</small></li>`;
@@ -252,7 +273,7 @@ function bestsHtml(all, dated, sport) {
   if (slowest) out.push(row("Longest moving time", timeText(slowest.movingTime), `${trackLink(slowest)} · ${kmText(slowest.distance)}`));
   for (const km of words.bands) {
     const best = top(timed.filter((t) => t.distance >= km * 1000), kmh);
-    if (best) out.push(row(`${sport === "Rides" ? "Fastest average speed" : "Fastest average pace"}, ${words.many} of ${km} km or more`,
+    if (best) out.push(row(`Fastest ${sport === "Rides" ? "speed" : "pace"}, ${km} km or more`,
       rateText(rateOf(addUp([best]), sport), sport), `${trackLink(best)} · ${kmText(best.distance)}`));
   }
   for (const [period, p] of Object.entries(PERIODS)) {
@@ -262,22 +283,27 @@ function bestsHtml(all, dated, sport) {
   return out.join("");
 }
 
-function basisHtml(all, dated, dates, sport) {
-  const words = SPORTS[sport], rate = sport === "Rides" ? "speed" : "pace";
+function basisHtml(sports) {
   const are = (n, one, many) => `${number(n)} ${n === 1 ? one : many}`;
-  const undated = all.length - dated.length;
-  const noTime = all.filter((t) => !hasTime(t)).length, trimmed = all.filter((t) => hasTime(t) && isTrimmed(t)).length;
-  const wrong = all.filter(tooFast);
   const others = tracks.filter((t) => !t.plan && t.kind === TRACK_KINDS.at(-1)).length;
+  const own = ({ sport, all, dated, dates }) => {
+    const words = SPORTS[sport], rate = sport === "Rides" ? "speed" : "pace";
+    const undated = all.length - dated.length;
+    const noTime = all.filter((t) => !hasTime(t)).length, trimmed = all.filter((t) => hasTime(t) && isTrimmed(t)).length;
+    const wrong = all.filter(tooFast);
+    return [
+      dated.length && `${countText(dated.length, sport)} with a date, from ${niceDate(dates[0])} to ${niceDate(dates.at(-1))}.`,
+      undated && `${are(undated, `${words.one} without a date is`, `${words.many} without a date are`)} left out of every total, and can only appear as a longest or fastest ${words.one}.`,
+      noTime && `${are(noTime, `${words.one} has`, `${words.many} have`)} no moving time: counted in distance and outings, but not in time or ${rate}.`,
+      trimmed && `${are(trimmed, `${words.one} was`, `${words.many} were`)} trimmed, which changes the distance but not the recorded time, so ${trimmed === 1 ? "it's" : "they're"} left out of time and ${rate} too.`,
+      wrong.length && `Left out of time and ${rate} because the recorded time can't be right (averaging over ${words.topSpeed} km/h): ${wrong.slice(0, 5).map((t) => `${trackLink(t)} (${Math.round(kmh(t))} km/h)`).join("; ")}${wrong.length > 5 ? ` and ${wrong.length - 5} more` : ""}.`,
+    ];
+  };
   return [
-    dated.length && `${countText(dated.length, sport)} with a date, from ${niceDate(dates[0])} to ${niceDate(dates.at(-1))}.`,
+    ...sports.flatMap(own),
     `Only outings with a route are kept here. Indoor sessions, and any workout never added, are missing, so totals can be lower than in Suunto or Strava.`,
-    undated && `${are(undated, `${words.one} without a date is`, `${words.many} without a date are`)} left out of every total, and can only appear as a longest or fastest ${words.one}.`,
-    noTime && `${are(noTime, `${words.one} has`, `${words.many} have`)} no moving time: counted in distance and outings, but not in time or ${rate}.`,
-    trimmed && `${are(trimmed, `${words.one} was`, `${words.many} were`)} trimmed, which changes the distance but not the recorded time, so ${trimmed === 1 ? "it's" : "they're"} left out of time and ${rate} too.`,
-    wrong.length && `Left out of time and ${rate} because the recorded time can't be right (averaging over ${words.topSpeed} km/h): ${wrong.slice(0, 5).map((t) => `${trackLink(t)} (${Math.round(kmh(t))} km/h)`).join("; ")}${wrong.length > 5 ? ` and ${wrong.length - 5} more` : ""}.`,
-    `Average ${rate} is total distance and total moving time combined. The fastest ones are averages over a whole ${words.one}, not the best stretch within one.`,
-    others && `${are(others, "track", "tracks")} under “Other tracks” ${others === 1 ? "isn't" : "aren't"} counted. If one is a ${words.one}, click it on the map and set its type with Edit.`,
+    `Average pace and speed are total distance and total moving time combined. The fastest ones are averages over a whole outing, not the best stretch within one.`,
+    others && `${are(others, "track", "tracks")} under “Other tracks” ${others === 1 ? "isn't" : "aren't"} counted. If one is a run or a ride, click it on the map and set its type with Edit.`,
   ].filter(Boolean).map((text) => `<li>${text}</li>`).join("");
 }
 
@@ -300,9 +326,11 @@ function drawPeriodChart(charted, now, year) {
   });
   const empty = `Nothing to show for ${period === "year" || n > 53 ? "these years" : "this year"}.`;
   if (measure === "rate") {
-    const [{ sport }] = charted;
-    drawChart($("fitChart"), { points: rows.map(({ key, sum }, i) => ({ x: (i + 0.5) / n, value: m.value(sum, sport), title: title(key) })), ticks, empty,
-      color: sportColor(sport), text: (v) => m.text(v, sport), axis: sport === "Runs" ? minSec : axisNumber, seconds: sport === "Runs", name: `${m.name(sport)} by ${period}` });
+    $("fitChart").innerHTML = charted.map(({ sport }) => `<div class="axis-names"><span>${swatch(sportColor(sport))}${sport}: ${SPORTS[sport].pace.toLowerCase()}, ${m.unit(sport)}${sport === "Runs" ? " (faster is higher)" : ""}</span></div><div class="chart"></div>`).join("");
+    const boxes = $("fitChart").querySelectorAll(".chart");
+    charted.forEach(({ sport, rows }, s) => drawChart(boxes[s], { points: rows.map(({ key, sum }, i) => ({ x: (i + 0.5) / n, value: m.value(sum, sport), title: title(key) })), ticks,
+      empty: empty.replace("Nothing", `No ${SPORTS[sport].many}`), color: sportColor(sport), text: (v) => m.text(v, sport), axis: sport === "Runs" ? minSec : axisNumber,
+      seconds: sport === "Runs", name: `${SPORTS[sport].pace} by ${period}` }));
     return;
   }
   // Averages are per month in every view: only whole months since the sport's first outing, quiet ones included.
@@ -390,15 +418,14 @@ function drawBars(box, { points, series, weights, ticks, whole, note, empty, nam
   });
   series.forEach(({ usual, color }, s) => { if (usual) drawAll(usual, s, room, () => `class="usual" fill="${esc(color)}" fill-opacity="0.25"`); });
   series.forEach(({ values, color }, s) => drawAll(values, s, w, (i) => `data-i="${i}" fill="${esc(color)}"`));
-  const swatch = (s) => `<i style="background:${esc(s.color)}"></i>`;
-  box.innerHTML = `<div class="axis-names">${weights ? `<span class="whole">${swatch({ color: WEIGHT_COLOR })}Weight, kg (line at the top)</span>` : ""}${series.map((s, i) => `<span>${swatch(s)}${s.name}, ${s.unit} (${i ? "right" : "left"} axis)</span>`).join("")}</div>
+  box.innerHTML = `<div class="axis-names">${weights ? `<span class="whole">${swatch(WEIGHT_COLOR)}Weight, kg (line at the top)</span>` : ""}${series.map((s, i) => `<span>${swatch(s.color)}${s.name}, ${s.unit} (${i ? "right" : "left"} axis)</span>`).join("")}</div>
     <div class="plot">${chartSvg(width, height, svg, `${name}. ${points.length} periods, from ${points[0].title} to ${points.at(-1).title}.`)}
     <div class="chart-tip" role="status" hidden></div></div>${note ? `<div class="fit-note">${esc(note)}</div>` : ""}`;
   const plotBox = box.querySelector(".plot");
   readChart(plotBox, { points, width, left, right, beside: room + 8, skip: (p) => p.future && !series.some((s) => s.usual), show: (i, tip) => {
     plotBox.querySelectorAll("path[data-i]").forEach((b) => { b.style.opacity = i >= 0 && Number(b.dataset.i) !== i ? 0.45 : ""; });
-    if (i >= 0) tip.innerHTML = series.map((s) => `<strong>${swatch(s)}${s.name}: ${s.values[i] ? esc(s.text(s.values[i])) : points[i].future ? "–" : "none"}${s.aside?.[i] ? `<span>${esc(s.aside[i])}</span>` : ""}</strong>`).join("")
-      + (weights && weights[i] !== null ? `<strong>${swatch({ color: WEIGHT_COLOR })}Weight: ${kgText(weights[i])}</strong>` : "") + esc(points[i].title);
+    if (i >= 0) tip.innerHTML = series.map((s) => `<strong>${swatch(s.color)}${s.name}: ${s.values[i] ? esc(s.text(s.values[i])) : points[i].future ? "–" : "none"}${s.aside?.[i] ? `<span>${esc(s.aside[i])}</span>` : ""}</strong>`).join("")
+      + (weights && weights[i] !== null ? `<strong>${swatch(WEIGHT_COLOR)}Weight: ${kgText(weights[i])}</strong>` : "") + esc(points[i].title);
   } });
 }
 
