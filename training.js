@@ -17,7 +17,7 @@ const SESSIONS = {
   spin: { name: "Spinning", about: "Loosens the legs after the long run, so keep most of it easy. Leave the hard intervals for another time of year." },
   race: { name: "Race", run: true },
 };
-const USUAL_DAYS = ["rest", "heavy", "easy", "mid", "light", "long", "spin"]; // Monday to Sunday
+const USUAL_DAYS = ["spin", "heavy", "easy", "mid", "light", "long", "rest"]; // Monday to Sunday
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const LIFT_COLOR = "#8D6E63";
 const TRAINING_KEY = "adventuremap.training"; // { owner, days, done }: a copy of the account's, or what was entered signed out
