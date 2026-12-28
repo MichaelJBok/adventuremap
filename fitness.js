@@ -356,18 +356,18 @@ function drawBars(box, { points, series, weights, ticks, whole, note, empty, nam
   }
   svg += tickText(ticks, X, plot, height);
   if (weights) svg += weightLine(weights.map((kg, i) => ({ x: X(points[i].x), kg })).filter((w) => w.kg !== null), left, width - right, 8, band - 14);
+  // The averages, faint and drawn first so the bars cover them.
+  series.forEach(({ average, color }, s) => {
+    if (!average) return;
+    const y = base - average / (steps[s] * BAR_STEPS) * (base - top);
+    svg += `<line class="average" x1="${left}" x2="${width - right}" y1="${y}" y2="${y}" stroke="${esc(color)}" stroke-opacity="0.85" stroke-dasharray="4 4"/>`;
+  });
   const slot = plot / points.length, gap = slot > 12 ? 2 : 0.5, w = Math.max(1, Math.min(24, (slot * 0.8 - gap) / 2));
   series.forEach(({ values, color }, s) => values.forEach((value, i) => {
     if (!value) return;
     const x = X(points[i].x) + (s ? gap / 2 : -gap / 2 - w), y = Math.min(base - value / (steps[s] * BAR_STEPS) * (base - top), base - 1), r = Math.min(4, w / 2, base - y);
     svg += `<path data-i="${i}" fill="${esc(color)}" d="M${x} ${base}V${y + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${base}z"/>`;
   }));
-  // Over the bars, on a white edge so each line shows against its own colour.
-  series.forEach(({ average, color }, s) => {
-    if (!average) return;
-    const y = base - average / (steps[s] * BAR_STEPS) * (base - top), line = `x1="${left}" x2="${width - right}" y1="${y}" y2="${y}"`;
-    svg += `<g class="average"><line ${line} stroke="#fff" stroke-width="4"/><line ${line} stroke="${esc(color)}" stroke-width="2" stroke-dasharray="7 4"/></g>`;
-  });
   const swatch = (s) => `<i style="background:${esc(s.color)}"></i>`;
   box.innerHTML = `<div class="axis-names">${weights ? `<span class="whole">${swatch({ color: WEIGHT_COLOR })}Weight, kg (line at the top)</span>` : ""}${series.map((s, i) => `<span>${swatch(s)}${s.name}, ${s.unit} (${i ? "right" : "left"} axis)</span>`).join("")}</div>
     <div class="plot">${chartSvg(width, height, svg, `${name}. ${points.length} periods, from ${points[0].title} to ${points.at(-1).title}.`)}
