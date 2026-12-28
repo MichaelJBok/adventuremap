@@ -265,20 +265,8 @@ map.addControl(new MenuControl(), "top-left");
 // Mushroom mode: Svampkartan, full screen inside this app. It's the same site, so it's already signed in,
 // and finds made there show up here as soon as it saves them. One installed app does both.
 const MUSHROOM_MODE_KEY = "adventuremap.mushroomMode";
-const MUSHROOM_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor"
-  d="M12 3C6.5 3 2.5 6.6 2.5 10.2c0 .9.7 1.3 1.6 1.3h15.8c.9 0 1.6-.4 1.6-1.3C21.5 6.6 17.5 3 12 3zM9 13h6l.7 6.2A1.6 1.6 0 0 1 14.1 21h-4.2a1.6 1.6 0 0 1-1.6-1.8z"/></svg>`;
 
-class MushroomControl {
-  onAdd() {
-    const box = document.createElement("div");
-    box.className = "maplibregl-ctrl maplibregl-ctrl-group";
-    box.innerHTML = `<button type="button" class="menu-btn" title="Mushroom mode" aria-label="Mushroom mode">${MUSHROOM_ICON}</button>`;
-    box.firstElementChild.onclick = () => setMushroomMode(true);
-    return box;
-  }
-  onRemove() {}
-}
-map.addControl(new MushroomControl(), "top-left");
+$("mushroomBtn").onclick = () => setMushroomMode(true);
 
 function setMushroomMode(on, fromHistory = false) {
   const box = $("mushroomMode");
@@ -299,7 +287,7 @@ function setMushroomMode(on, fromHistory = false) {
 }
 $("mushroomBack").onclick = () => setMushroomMode(false);
 $("mushroomFrame").onload = () => { try { $("mushroomFrame").contentWindow.setMenuHidden?.($("app").classList.contains("menu-hidden")); } catch {} };
-// Svampkartan draws its own back button where the mushroom button is; this one stays only as a fallback.
+// Svampkartan draws its own back button on its map; this one stays only as a fallback.
 window.setMushroomMode = setMushroomMode;
 window.mushroomBackShown = () => { $("mushroomBack").hidden = true; };
 addEventListener("popstate", (e) => {
@@ -335,18 +323,7 @@ function runsOnTrail() {
   return trailRuns;
 }
 
-class TrailControl {
-  onAdd() {
-    const box = document.createElement("div");
-    box.className = "maplibregl-ctrl maplibregl-ctrl-group";
-    box.innerHTML = `<button type="button" class="menu-btn" id="trailBtn">
-      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V3M12 4.5h6l2 2-2 2h-6M12 10.5H6l-2 2 2 2h6"/></svg></button>`;
-    box.firstElementChild.onclick = () => setTrailMode(!trailMode);
-    return box;
-  }
-  onRemove() {}
-}
-map.addControl(new TrailControl(), "top-left");
+$("trailBtn").onclick = () => setTrailMode(!trailMode);
 
 // What the map shows in this mode, and anything missing, above the scale.
 class TrailLegend {
@@ -372,7 +349,6 @@ function renderTrailMode() {
   button.classList.toggle("active", trailMode);
   button.setAttribute("aria-pressed", String(trailMode));
   button.title = trailMode ? "Leave Skåneleden mode" : "Skåneleden mode";
-  button.setAttribute("aria-label", "Skåneleden mode");
   $("trailLegend").hidden = !trailMode;
   if (!trailMode) return;
   const trail = trailRoutes()[0];
