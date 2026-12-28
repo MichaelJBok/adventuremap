@@ -193,7 +193,10 @@
   .day-done.also { color:var(--muted); font-weight:400; }
   .day-done:empty { display:none; }
   .day-picks { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
-  .weight-form { display:grid; grid-template-columns:1fr 1fr auto auto; gap:10px; align-items:end; }
+  .weight-form { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
+  .weight-form > div { flex:1 1 150px; }
+  .weight-form #wNow { flex:1 0 100%; }
+  .weight-form [hidden] { display:none; }
   .weight-form label { margin-top:0; }
   .weight-form input { min-height:42px; font-size:16px; }
   .weight-form button { min-height:42px; }
@@ -208,9 +211,9 @@
     .fit-head .seg { width:100%; }
     .fit-head .seg button { flex:1; }
     .fit-table th, .fit-table td { padding:6px; }
+    .entries td:first-child { white-space:normal; }
     .card { padding:9px 10px; }
     .card strong { font-size:17px; }
-    .weight-form { grid-template-columns:1fr 1fr; }
     .fit-head .seg button { padding:7px 6px; }
     .days { grid-template-columns:1fr; }
     #fitness .day { flex-direction:row; align-items:center; gap:10px; width:100%; min-height:44px; border-top:0; border-left:4px solid var(--c); }
@@ -356,14 +359,14 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <!-- Change ?v= on every release so browsers load the new scripts together with this page. -->
-<script src="trail.js?v=20261228s"></script>
-<script src="app.js?v=20261228s"></script>
+<script src="trail.js?v=20261228t"></script>
+<script src="app.js?v=20261228t"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="trackfiles.js?v=20261228s"></script>
-<script src="training.js?v=20261228s"></script>
-<script src="fitness.js?v=20261228s"></script>
-<script src="sync.js?v=20261228s"></script>
+<script src="trackfiles.js?v=20261228t"></script>
+<script src="training.js?v=20261228t"></script>
+<script src="fitness.js?v=20261228t"></script>
+<script src="sync.js?v=20261228t"></script>
 </body>
 </html>

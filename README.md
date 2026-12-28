@@ -34,9 +34,9 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
   - Undated tracks are left out of all totals. Tracks without a moving time, trimmed ones, and ones whose time can't be right
     (averaging over 24 km/h for a run, 60 km/h for a ride) count toward distance and outings but not time or pace. The page says how many
   - Averages are total distance over total moving time. The fastest ones are for whole outings, not the best stretch within one
-  - Weights are in kg, one per date. Signed in, they're stored in `users/{uid}/weights`; signed out, only in the browser, and sent up at
-    the next sign-in (if both have an entry for a date, the one saved last stays). Signing out clears them from the page's storage, like
-    places. Importing a backup only adds dates without an entry
+  - Weights are in kg, each saved with the date and time it was added (or another time chosen). Signed in, they're stored in `users/{uid}/weights`; signed out, only in the browser, and sent up at
+    the next sign-in (if both have an entry for the same time, the one saved last stays). Signing out clears them from the page's storage, like
+    places. Importing a backup only adds entries that aren't there
   - Training (`training.js`) is a 15-week calendar up to a trail race, in the style of Hal Higdon's plans: three runs, a heavy and a light
     lifting day, spinning and a rest day each week. The race and the distances are set at the top of the file. Runs on the map tick
     themselves; the rest is ticked by hand. Ticks and the chosen order of the days are in `users/{uid}/settings/training`, and in the backup

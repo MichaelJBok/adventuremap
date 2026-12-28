@@ -554,20 +554,21 @@ new ResizeObserver(() => {
 
 // --- Weight log ---
 // `list` is the copy of what the account holds, for `owner`. `pending` holds what the account hasn't confirmed yet:
-// entries (or removals, marked deleted) made signed out, offline or just now. There is one entry per date, which is its id.
+// entries (or removals, marked deleted) made signed out, offline or just now. An entry's id
+// is its date and time, or just the date where the time isn't known.
 const readWeights = () => ({ owner: "", list: [], pending: [], ...readJson(WEIGHTS_KEY, {}) });
 let weights = readWeights();
 let sendWeights = null; // set while signed in
 let weightsLoaded = false; // the account's own copy has arrived, so what's pending can be compared with it
 let sendingWeights = false;
 let weightError = "";
-let weightEditing = null; // the date of the entry being changed
+let weightEditing = null; // the entry being changed
 let weightsShown = 30;
 
 function weightLog() {
   const byId = new Map(weights.list.map((w) => [w.id, w]));
   for (const w of weights.pending) if (!(byId.get(w.id)?.savedAt > w.savedAt)) byId.set(w.id, w);
-  return [...byId.values()].filter((w) => !w.deleted).sort((a, b) => a.date.localeCompare(b.date));
+  return [...byId.values()].filter((w) => !w.deleted).sort((a, b) => a.id < b.id ? -1 : 1);
 }
 
 function keepWeights() {
@@ -577,7 +578,7 @@ function keepWeights() {
 
 function changeWeights(changes) {
   const ids = new Set(changes.map((w) => w.id)), known = new Set(weights.list.map((w) => w.id));
-  // An entry the account never had is just forgotten: a removal could delete one for that date from another device.
+  // An entry the account never had is just forgotten: a removal could delete one with that id from another device.
   weights.pending = [...weights.pending.filter((w) => !ids.has(w.id)), ...changes.filter((w) => !w.deleted || known.has(w.id))];
   keepWeights();
   flushWeights();
@@ -588,7 +589,8 @@ function saveTime(id) {
   const latest = Math.max(0, ...[...weights.list, ...weights.pending].filter((w) => w.id === id && w.savedAt).map((w) => Date.parse(w.savedAt) || 0));
   return new Date(Math.max(Date.now(), latest + 1)).toISOString();
 }
-const newWeight = (date, kg) => ({ id: date, date, kg, savedAt: saveTime(date) });
+const weightId = ({ date, time }) => time ? `${date}T${time}` : date;
+const newWeight = (date, time, kg) => { const id = weightId({ date, time }); return { id, date, ...(time && { time }), kg, savedAt: saveTime(id) }; };
 const noWeight = (id) => ({ id, deleted: true, savedAt: saveTime(id) });
 
 // Sends what's pending. If the account has a later version of an entry, from another device, that one stays.
@@ -650,14 +652,17 @@ const weightsUnsent = () => weights.owner ? weights.pending.length : 0;
 // Another tab of the app may change the log.
 addEventListener("storage", (e) => { if (e.key === WEIGHTS_KEY) { weights = readWeights(); renderFitness(); } });
 
+const validTime = (time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
 const validKg = (kg) => typeof kg === "number" && kg >= 20 && kg <= 400;
 
-// From a backup: only dates without an entry are added, so nothing here is overwritten.
+// From a backup: only entries that aren't here are added, so nothing is overwritten.
 function importWeights(list) {
-  const valid = list.filter((w) => w && validDate(w.date) && validKg(w.kg));
-  const here = new Set(weightLog().map((w) => w.date));
-  const added = [...new Map(valid.filter((w) => !here.has(w.date)).map((w) =>
-    [w.date, { id: w.date, date: w.date, kg: w.kg, savedAt: isNaN(Date.parse(w.savedAt)) ? "" : String(w.savedAt) }])).values()];
+  const valid = list.filter((w) => w && validDate(w.date) && validKg(w.kg)).map(({ date, time, kg, savedAt }) => {
+    const when = { date, ...(validTime(time) && { time }) };
+    return { id: weightId(when), ...when, kg, savedAt: isNaN(Date.parse(savedAt)) ? "" : String(savedAt) };
+  });
+  const here = new Set(weightLog().map((w) => w.id));
+  const added = [...new Map(valid.filter((w) => !here.has(w.id)).map((w) => [w.id, w])).values()];
   if (added.length) changeWeights(added);
   return added.length ? `Added ${number(added.length)} weight ${added.length === 1 ? "entry" : "entries"}.` : "No new weight entries.";
 }
@@ -667,43 +672,59 @@ const changeText = (d) => { const r = Math.round(d * 100) / 100; return r === 0 
 
 // The form is built once, so a sync arriving while typing leaves it alone; everything below it is redrawn.
 function buildWeights() {
-  weightEditing = null;
   $("fitBody").innerHTML = `<form id="weightForm" class="weight-form card">
-      <div><label for="wDate">Date</label><input id="wDate" type="date" required></div>
       <div><label for="wKg">Weight (kg)</label><input id="wKg" inputmode="decimal" autocomplete="off" required></div>
+      <div id="wWhenBox" hidden><label for="wWhen">Date and time</label><input id="wWhen" type="datetime-local"></div>
       <button type="submit" class="primary" id="wSave">Add</button>
       <button type="button" id="wCancel" hidden>Cancel</button>
+      <div class="fit-note" id="wNow">Saved with the date and time now. <button type="button" class="link" id="wOther">Use another time</button></div>
     </form>
     <p class="fit-note" id="wMessage" role="status"></p>
     <div id="weightBody"></div>`;
   $("weightForm").onsubmit = submitWeight;
   $("wCancel").onclick = () => editWeight(null);
+  $("wOther").onclick = () => { showWhen(clock()); $("wWhen").focus(); };
   editWeight(null);
   renderWeights();
 }
 
+// The time here, as "2026-12-28T07:15".
+const clock = () => { const d = new Date(); return `${today()}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const whenText = (w) => niceDate(w.date) + (w.time ? `, ${w.time}` : "");
+
+// Shows the date and time to choose, or with nothing given hides it, for the time of saving.
+function showWhen(value) {
+  $("wWhenBox").hidden = $("wCancel").hidden = !value;
+  $("wNow").hidden = !!value;
+  $("wWhen").required = !!value;
+  $("wWhen").value = $("wWhen").defaultValue = value ?? "";
+}
+
 function editWeight(entry) {
-  weightEditing = entry?.date ?? null;
-  $("wDate").value = entry?.date ?? today();
-  $("wDate").max = today();
+  weightEditing = entry;
+  showWhen(entry && `${entry.date}T${entry.time ?? "12:00"}`);
   $("wKg").value = entry ? String(entry.kg) : "";
   $("wSave").textContent = entry ? "Save" : "Add";
-  $("wCancel").hidden = !entry;
   $("wMessage").textContent = "";
   if (entry) { $("weightForm").scrollIntoView({ block: "center" }); $("wKg").focus(); }
 }
 
 function submitWeight(e) {
   e.preventDefault();
-  const date = $("wDate").value, kg = Math.round(Number($("wKg").value.trim().replace(",", ".")) * 100) / 100;
-  if (!validDate(date) || date > today()) { $("wMessage").textContent = "Choose a date up to today."; $("wDate").focus(); return; }
+  const kg = Math.round(Number($("wKg").value.trim().replace(",", ".")) * 100) / 100;
   if (!validKg(kg)) { $("wMessage").textContent = "Enter a weight in kg, such as 72.5."; $("wKg").focus(); return; }
-  const there = weightLog().find((w) => w.date === date);
-  if (there && date !== weightEditing && !confirm(`${niceDate(date)} already has ${kgText(there.kg)}. Replace it with ${kgText(kg)}?`)) return;
-  const moved = weightEditing && weightEditing !== date ? [noWeight(weightEditing)] : [];
-  changeWeights([...moved, newWeight(date, kg)]);
+  const chosen = $("wWhenBox").hidden ? clock() : $("wWhen").value.slice(0, 16);
+  let [date, time] = chosen.split("T");
+  if (!validDate(date) || !validTime(time) || chosen > clock()) { $("wMessage").textContent = "Choose a date and time up to now."; $("wWhen").focus(); return; }
+  // An entry without a time doesn't gain one unless it was changed.
+  if (weightEditing && $("wWhen").value === $("wWhen").defaultValue) ({ date, time } = weightEditing);
+  const entry = newWeight(date, time, kg);
+  const there = weightLog().find((w) => w.id === entry.id);
+  if (there && entry.id !== weightEditing?.id && !confirm(`${whenText(there)} already has ${kgText(there.kg)}. Replace it with ${kgText(kg)}?`)) return;
+  const moved = weightEditing && weightEditing.id !== entry.id ? [noWeight(weightEditing.id)] : [];
+  changeWeights([...moved, entry]);
   editWeight(null);
-  $("wMessage").textContent = `Saved ${kgText(kg)} for ${niceDate(date)}.`;
+  $("wMessage").textContent = `Saved ${kgText(kg)} for ${whenText(entry)}.`;
 }
 
 const RANGES = [["91", "3 months"], ["365", "1 year"], ["all", "All"]];
@@ -728,36 +749,36 @@ function renderWeights() {
   const inRange = log.filter((w) => w.date >= from);
   const rows = log.map((w, i) => ({ ...w, change: i ? w.kg - log[i - 1].kg : null })).reverse();
   $("weightBody").innerHTML = `<div class="tiles">
-      <div class="card"><small>Latest</small><strong>${kgText(last.kg)}</strong><small>${niceDate(last.date)}</small></div>
+      <div class="card"><small>Latest</small><strong>${kgText(last.kg)}</strong><small>${whenText(last)}</small></div>
       ${compared.map((w) => `<div class="card"><small>Since ${niceDate(w.date)}</small><strong>${changeText(last.kg - w.kg)}</strong><small>From ${kgText(w.kg)}</small></div>`).join("")}</div>
     <div class="fit-tools">${segmented("range", RANGES, fitView.range)}</div>
     <div class="card"><b>Weight</b> <span class="fit-note">kg</span><div class="chart" id="weightChart"></div></div>
     <p class="fit-note">${esc(where)}</p>
     <h2>Entries</h2>
-    <table class="fit-table"><thead><tr><th>Date</th><th>kg</th><th>Change</th><th></th></tr></thead><tbody>${rows.slice(0, weightsShown).map((w) => `<tr>
-      <td>${niceDate(w.date)}</td><td>${kgText(w.kg).replace(" kg", "")}</td><td>${w.change === null ? "" : changeText(w.change).replace(" kg", "").replace("No change", "0")}</td>
-      <td><button type="button" data-f="edit-${w.date}" data-edit="${w.date}" aria-label="Edit ${niceDate(w.date)}">Edit</button>
-      <button type="button" data-f="delete-${w.date}" data-delete="${w.date}" aria-label="Delete ${niceDate(w.date)}">Delete</button></td></tr>`).join("")}</tbody></table>
+    <table class="fit-table entries"><thead><tr><th>Date</th><th>kg</th><th>Change</th><th></th></tr></thead><tbody>${rows.slice(0, weightsShown).map((w) => `<tr>
+      <td>${whenText(w)}</td><td>${kgText(w.kg).replace(" kg", "")}</td><td>${w.change === null ? "" : changeText(w.change).replace(" kg", "").replace("No change", "0")}</td>
+      <td><button type="button" data-f="edit-${w.id}" data-edit="${w.id}" aria-label="Edit ${whenText(w)}">Edit</button>
+      <button type="button" data-f="delete-${w.id}" data-delete="${w.id}" aria-label="Delete ${whenText(w)}">Delete</button></td></tr>`).join("")}</tbody></table>
     ${rows.length > weightsShown ? `<div class="row"><button type="button" id="weightsMore">Show all ${number(rows.length)}</button></div>` : ""}`;
 
   const start = dayNumber(inRange.length ? (fitView.range === "all" ? log[0].date : from) : from);
-  const end = Math.max(dayNumber(today()), start + 1);
+  const end = dayNumber(today()) + 1; // the end of today
   const mid = dateOf(Math.round((start + end) / 2));
   const tick = (date, x, anchor) => { const text = niceDate(date); return { x, anchor, text, short: text }; };
   drawChart($("weightChart"), { color: WEIGHT_COLOR, text: kgText, axis: axisNumber, name: "Weight",
-    points: inRange.map((w) => ({ x: (dayNumber(w.date) - start) / (end - start), value: w.kg, title: niceDate(w.date) })),
-    ticks: [tick(dateOf(start), 0, "start"), ...(end - start > 1 ? [tick(mid, 0.5)] : []), tick(dateOf(end), 1, "end")],
+    points: inRange.map((w) => ({ x: (Date.parse(`${w.date}T${w.time ?? "00:00"}Z`) / DAY - start) / (end - start), value: w.kg, title: whenText(w) })),
+    ticks: [tick(dateOf(start), 0, "start"), ...(end - start > 1 ? [tick(mid, 0.5)] : []), tick(today(), 1, "end")],
     markLast: true, empty: "No entries in this period." });
 
   const body = $("weightBody");
   body.querySelectorAll("[data-range]").forEach((b) => { b.onclick = () => setFitView({ range: b.dataset.range }); });
-  body.querySelectorAll("[data-edit]").forEach((b) => { b.onclick = () => editWeight(weightLog().find((w) => w.date === b.dataset.edit)); });
+  body.querySelectorAll("[data-edit]").forEach((b) => { b.onclick = () => editWeight(weightLog().find((w) => w.id === b.dataset.edit)); });
   body.querySelectorAll("[data-delete]").forEach((b) => { b.onclick = () => {
-    const w = weightLog().find((x) => x.date === b.dataset.delete);
-    if (!w || !confirm(`Delete ${kgText(w.kg)} from ${niceDate(w.date)}?`)) return;
-    if (weightEditing === w.date) editWeight(null);
-    changeWeights([noWeight(w.date)]);
-    $("wMessage").textContent = `Deleted the entry for ${niceDate(w.date)}.`;
+    const w = weightLog().find((x) => x.id === b.dataset.delete);
+    if (!w || !confirm(`Delete ${kgText(w.kg)} from ${whenText(w)}?`)) return;
+    if (weightEditing?.id === w.id) editWeight(null);
+    changeWeights([noWeight(w.id)]);
+    $("wMessage").textContent = `Deleted the entry for ${whenText(w)}.`;
   }; });
   if ($("weightsMore")) $("weightsMore").onclick = () => { weightsShown = Infinity; renderWeights(); };
   page.scrollTop = scroll;
