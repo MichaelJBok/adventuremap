@@ -294,9 +294,33 @@ function setMushroomMode(on, fromHistory = false) {
 }
 $("mushroomBack").onclick = () => setMushroomMode(false);
 $("mushroomFrame").onload = () => { try { $("mushroomFrame").contentWindow.setMenuHidden?.($("app").classList.contains("menu-hidden")); } catch {} };
-// Svampkartan draws its own back button on its map; this one stays only as a fallback.
+// Svampkartan shows these same mode buttons at the top of its own side menu, where they are here, and then says so
+// with mushroomBackShown. The button over the map stays only as a fallback.
 window.setMushroomMode = setMushroomMode;
 window.mushroomBackShown = () => { $("mushroomBack").hidden = true; };
+window.modeButtons = (doc) => {
+  const row = doc.importNode(document.querySelector(".modes"), true);
+  row.querySelectorAll("button").forEach((b) => {
+    const { id } = b;
+    b.removeAttribute("id"); // the other page has ids of its own
+    const here = id === "mushroomBtn";
+    b.classList.toggle("active", here);
+    b.setAttribute("aria-pressed", String(here));
+    b.title = { mushroomBtn: "Leave mushroom mode", trailBtn: "Skåneleden mode", fitnessBtn: "Fitness mode" }[id];
+    b.onclick = () => leaveMushroomsFor(id);
+  });
+  return row;
+};
+
+// Back to what was underneath, then on to the chosen mode unless that was it.
+function leaveMushroomsFor(id) {
+  const go = () => {
+    if (id === "trailBtn" ? !trailMode || fitnessMode : id === "fitnessBtn" && !fitnessMode) $(id).click();
+  };
+  const steppingBack = !!history.state?.mushroom; // the modes underneath are set once the browser has gone back
+  setMushroomMode(false);
+  if (steppingBack) addEventListener("popstate", go, { once: true }); else go();
+}
 addEventListener("popstate", (e) => {
   setMushroomMode(!!e.state?.mushroom, true);
   setTrailMode(!!e.state?.trail, true);

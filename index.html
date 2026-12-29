@@ -18,7 +18,8 @@
   html, body { margin:0; height:100%; font:14px/1.4 -apple-system, system-ui, sans-serif; color:var(--fg); background:var(--bg); }
   [hidden] { display:none !important; }
   #app { display:flex; height:100%; }
-  #side { width:330px; padding:16px; overflow-y:auto; border-right:1px solid var(--border); }
+  /* The scrollbar always has its space, so nothing changes size when a mode makes the menu longer or shorter. */
+  #side { width:330px; padding:16px; overflow-y:auto; scrollbar-gutter:stable; border-right:1px solid var(--border); }
   #main { flex:1; min-width:0; position:relative; }
   #map { width:100%; height:100%; }
   #app.menu-hidden #side { display:none; }
@@ -62,7 +63,9 @@
   #heatOptions select { flex:1; width:auto; }
   #mushroomMode { position:fixed; inset:0; z-index:30; background:var(--bg); }
   #mushroomMode iframe { width:100%; height:100%; border:0; display:block; }
-  #mushroomBack { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(28px + env(safe-area-inset-bottom)); z-index:1;
+  /* Only seen if Svampkartan, which has the mode buttons in its own side menu, hasn't opened after some seconds. */
+  @keyframes wait-hidden { from, to { visibility:hidden; } }
+  #mushroomBack { animation:wait-hidden 5s; position:absolute; left:50%; transform:translateX(-50%); bottom:calc(28px + env(safe-area-inset-bottom)); z-index:1;
     border-radius:999px; padding:8px 14px; box-shadow:0 2px 8px rgba(0,0,0,.25); font-weight:600; }
   button.link { border:0; background:none; padding:2px 0; color:var(--accent); font-size:12px; }
   .count { color:var(--muted); font-variant-numeric:tabular-nums; }
