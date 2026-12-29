@@ -174,6 +174,7 @@ function setTracks(list) {
   heatPoints = trailRuns = null;
   drawTracks();
   renderTrackKinds();
+  renderUndated();
   renderFitness();
 }
 

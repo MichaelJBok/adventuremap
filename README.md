@@ -19,6 +19,8 @@ sign in. They are never included in this repository. Use **Export JSON** for a b
   - Stations show at every useful zoom. Bus stops within 1 km of the trail show from zoom 10, the others from zoom 13. Click a
     stop for its name and its straight-line distance to the trail
   - Signed out, or without the route set, it shows the stops and says what's missing
+- **Tracks without a date** in the side menu (`undated.js`) lists every such track. Picking one shows it on the map; saving a date adds it
+  to the totals and takes it off the list. It says when other tracks are already there from that day
 - Fitness mode (the chart button in the side menu, `fitness.js`) opens a page over the map with figures for runs and rides,
   a weight log and a training calendar. The map waits unchanged underneath; the back button returns to it
   - Runs and rides share one page, told apart by their map colours: distance, number of outings, moving time and average pace (speed

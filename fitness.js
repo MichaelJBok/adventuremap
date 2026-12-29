@@ -214,6 +214,7 @@ function renderStats() {
   if ($("fitWeight")) $("fitWeight").onchange = () => setFitView({ weight: $("fitWeight").checked });
   $("fitMeasure").onchange = () => setFitView({ measure: $("fitMeasure").value });
   $("fitTable").ontoggle = () => { fitTableOpen = $("fitTable").open; };
+  body.querySelectorAll("[data-undated]").forEach((b) => { b.onclick = openUndated; });
   body.querySelectorAll("[data-track]").forEach((b) => { b.onclick = () => {
     const t = tracks.find((x) => x.id === b.dataset.track);
     if (!t) return;
@@ -293,7 +294,7 @@ function basisHtml(sports) {
     const wrong = all.filter(tooFast);
     return [
       dated.length && `${countText(dated.length, sport)} with a date, from ${niceDate(dates[0])} to ${niceDate(dates.at(-1))}.`,
-      undated && `${are(undated, `${words.one} without a date is`, `${words.many} without a date are`)} left out of every total, and can only appear as a longest or fastest ${words.one}.`,
+      undated && `${are(undated, `${words.one} without a date is`, `${words.many} without a date are`)} left out of every total, and can only appear as a longest or fastest ${words.one}. <button type="button" class="link" data-undated>Add dates</button>`,
       noTime && `${are(noTime, `${words.one} has`, `${words.many} have`)} no moving time: counted in distance and outings, but not in time or ${rate}.`,
       trimmed && `${are(trimmed, `${words.one} was`, `${words.many} were`)} trimmed, which changes the distance but not the recorded time, so ${trimmed === 1 ? "it's" : "they're"} left out of time and ${rate} too.`,
       wrong.length && `Left out of time and ${rate} because the recorded time can't be right (averaging over ${words.topSpeed} km/h): ${wrong.slice(0, 5).map((t) => `${trackLink(t)} (${Math.round(kmh(t))} km/h)`).join("; ")}${wrong.length > 5 ? ` and ${wrong.length - 5} more` : ""}.`,
